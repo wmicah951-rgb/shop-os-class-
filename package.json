@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Shop-OS Estimate Agent (CIS 4394 Milestone II): public chat agent with tools, human approval gate, and a pass^k eval harness.",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "eval": "node eval/run-eval.js",
     "test": "node test/offline-test.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0"
   }
 }

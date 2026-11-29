@@ -39,7 +39,7 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 2. Open PowerShell in this folder: `cd ~\shop-os\agent`
 3. Deploy: `npx vercel@latest` and answer: set up and deploy **Y**, link to existing project **N**, name **shop-os-agent**, directory **./**, change settings **N**.
 4. Add three env vars with `npx vercel@latest env add <NAME> production`: `LLM_API_KEY` (your key), `LLM_BASE_URL` = `https://api.deepseek.com`, `LLM_MODEL` = `deepseek-chat`.
-5. Optional, live Shop-OS data instead of the snapshot: add `DATA_MODE` = `live`, `SHOP_OS_EMAIL` and `SHOP_OS_PASSWORD` (your demo owner login) the same way.
+5. Live Shop-OS data: add `SHOP_DB_URL` (the `libsql://…turso.io` address) and `SHOP_DB_TOKEN` (a Turso token, ideally read-only). The agent then reads parts, technicians, jobs and rates straight from the Shop-OS database with read-only queries, and falls back to the bundled snapshot if the database is unreachable. Without them it uses the snapshot.
 6. Ship it: `npx vercel@latest --prod`. The URL it prints (e.g. https://shop-os-agent.vercel.app) is your public link.
 7. Test on your phone with Wi-Fi off. If Vercel asks you to log in, go to the project's Settings → Deployment Protection and turn Vercel Authentication off.
 
@@ -65,3 +65,7 @@ pass^k is the tau-bench estimator: for each case with c passes out of n trials, 
 $env:LLM_API_KEY="your-key"; $env:LLM_BASE_URL="https://api.deepseek.com"; $env:LLM_MODEL="deepseek-chat"; node dev-server.js     # http://localhost:3000
 node test/offline-test.js                           # no key needed
 ```
+
+## License
+
+All rights reserved. See `LICENSE`. Shared for course review only.
