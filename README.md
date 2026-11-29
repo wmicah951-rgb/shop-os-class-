@@ -24,6 +24,9 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 - `api/shop.js` · read-only shop data for the UI (jobs, parts, technicians, rates)
 - `api/lab.js` · Test Lab: runs one eval case on demand and grades it with `lib/grade.js` (same rules as the harness)
 - `lib/grade.js` · shared grading rules for the harness and the Test Lab
+- `api/sms.js`, `api/sms-inbound.js`, `lib/sms.js` · text-message approval gate (Twilio): text the estimate, the customer replies YES/NO, the ticket updates
+- `extension/` · **Shop-OS Parts Finder** Chrome extension: looks up special-order parts at online stores in background tabs, one tab group per job (see `extension/README.md`)
+- `test/sms-test.js` · SMS gate tests (signature checked against Twilio's official library when `TWILIO_LIB` is set)
 - `api/price.js` · server-side re-pricing for estimates edited in the ticket (same function as the agent's calculate_estimate)
 - `api/chat.js` · the serverless endpoint (Vercel function)
 - `lib/agent.js` · the agent loop, caps, human gate, signed chat state, system prompt
@@ -50,6 +53,15 @@ If the chat says the model call failed, check the function logs in Vercel. A "mo
 ## Test Lab (in the live demo)
 
 Open **Test Lab** in the sidebar. Every eval case is a card that says what it checks and what should happen, with **Run test** (runs the case once on the snapshot, grades it, and shows PASS/FAIL, reasons, the agent's answer and the full trace), **Try it in chat** (pre-fills the prompt into the agent chat), and **Run all 13 tests**. Capped at 25 runs per 10 minutes per visitor.
+
+## Text-message approval (Twilio)
+
+On the **Customer approval** tab you can text the estimate to a phone. The customer replies **YES** or **NO**, and the ticket approves or declines by itself.
+
+- Real texts need all four Vercel variables: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (your Twilio number, e.g. +15551234567), and `DEMO_SMS_PASSCODE` (a passcode only the presenter knows). Without them, or without the passcode, visitors see an exact preview of the text and can answer as the customer on screen.
+- In the Twilio console, set your number's **"A message comes in"** webhook to `https://shop-os-class.vercel.app/api/sms-inbound` (HTTP POST). Every incoming request's Twilio signature is checked, so nobody can fake a YES.
+- Twilio trial accounts can only text numbers you've verified in the console, which also keeps the public demo from texting strangers.
+- Phone numbers are never stored: only a salted hash (to match the reply) and the last 4 digits, in one table (`demo_sms_approvals`). The estimate is re-priced on the server before it's texted.
 
 ## Run the evaluation
 

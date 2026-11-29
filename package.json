@@ -9,7 +9,7 @@
   },
   "scripts": {
     "eval": "node eval/run-eval.js",
-    "test": "node test/offline-test.js"
+    "test": "node test/offline-test.js && node test/sms-test.js"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0"

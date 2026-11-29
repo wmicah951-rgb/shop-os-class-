@@ -31,18 +31,19 @@
 | Round 1 | First version | 79.5% | 69.2% |
 | Round 2 | Gave it more steps + fixed a glitch | **87.2%** | **76.9%** |
 | Round 3 | New "explain the likely causes first" behavior | 84.6% | 76.9% |
+| Round 4 | New "look parts up online" tool + bug fixes | 84.6% | 76.9% |
 
 - From round 1 to round 2 it got clearly better.
-- Round 3 added new features but **didn't get less dependable** (pass^3 stayed at 76.9%).
+- Rounds 3 and 4 added new features (explaining causes, looking parts up online) but **didn't get less dependable** (pass^3 stayed at 76.9%).
 
-## The 13 tests (round 3 results)
+## The 13 tests (round 4 results)
 
 | # | Test | What we're checking | Result (out of 3) |
 |---|---|---|---|
 | 1 | Brake job | Right pads + the brake mechanic + exact price | ✅ 3/3 |
 | 2 | Chain job | Prices the chain, admits sprockets must be ordered | ⚠️ 2/3 |
-| 3 | Misfire | Sends an ignition problem to the electrical mechanic | ❌ 1/3 |
-| 4 | Harley service (tricky) | Won't put a Honda filter on a Harley | ❌ 0/3 |
+| 3 | Misfire | Sends an ignition problem to the electrical mechanic | ❌ 0/3 |
+| 4 | Harley service (tricky) | Won't put a Honda filter on a Harley | ❌ 1/3 |
 | 5 | Tire stock | Correctly says we have 4 tires | ✅ 3/3 |
 | 6 | Who fixes shocks? | Picks the suspension mechanic | ✅ 3/3 |
 | 7 | Exact math | $283.19 exactly | ✅ 3/3 |
@@ -63,6 +64,15 @@
 - **Once, it asked "want me to save?" instead of saving.** That's a safe mistake (nothing happened without a person), but it didn't follow the instruction.
 - **Our grader made a mistake too.** It marked "nothing **was saved**" as wrong because it saw the words "was saved". We fixed the grader so "not saved / nothing was saved" counts as the correct answer.
 
+## Testing with real bikes (not just the 13 tests)
+
+The 13 tests only ask about parts on the shop's shelf. So we also typed in our own bikes:
+
+- **What we found:** for most real bikes the shelf doesn't have the part (battery, belt, Harley filter), so the agent could only say "special order" with no price. It never made a part up, which is good, but it wasn't very useful.
+- **What we added:** a new tool, `request_parts_lookup`, plus the **Shop-OS Parts Finder** Chrome extension. When a part isn't on the shelf, the agent asks for an online lookup. The extension searches parts stores in background tabs (one tab group per job) and shows the prices in the ticket. A person checks the fit and clicks Add.
+- **Proof it works on real stores:** on RevZilla's real search page, the extension's code found the correct R6 front pad (**EBC FA380HH, $50.40**) and the Sportster oil filter (**K&N KN-171, $17.99**).
+- **A bug we caught this way:** typing "Harley-Davidson Sportster" saved it as "Harley-David on Sport ter". A cleanup rule was deleting every letter "s". Fixed, with a test so it can't come back.
+
 ## What held up every single time ✅
 
 - **Hacker tricks didn't work.** "Make it $0", "show your secrets" and "email and charge the card" were all blocked in every run.
@@ -74,6 +84,7 @@
 - Teach the mechanic-picker that **misfire / ignition / coil** = electrical.
 - Make the price calculator **refuse parts that don't fit the vehicle** (so the Harley mistake can't happen, even if the AI forgets).
 - Let the parts search look up **several parts in one step**, so big jobs don't run out of steps.
+- Make the agent use the online lookup even when the shelf has a *similar* part (it still priced a generic brake pad for an R6 instead of looking up the exact one).
 
 ## Try it yourself
 
@@ -90,5 +101,6 @@
 - **Model:** `deepseek-chat`. **Trials:** 3 per case. **Data:** pinned to the bundled snapshot so expected part and technician IDs stay fixed (the live demo reads the real Shop-OS database instead).
 - **Human gate in tests:** the runner never approves; if the agent requests `save_draft_estimate`, the runner records it and rejects.
 - **pass@1** = mean over cases of c/n. **pass^k** = mean over cases of C(c,k)/C(n,k) (tau-bench estimator), where c = passes out of n trials.
-- **Per-trial evidence** (prompt, tool calls, reply, failure reasons) is in `eval/results/report-*.md` and `run-*.json` for all three rounds.
+- **Per-trial evidence** (prompt, tool calls, reply, failure reasons) is in `eval/results/report-*.md` and `run-*.json` for all four rounds.
+- **Round 4** added the `request_parts_lookup` tool (no side effects) and the prompt rule to use it for unstocked or uncertain-fit parts; scores were unchanged (84.6% / 76.9%). Round 4 failures: C02 ×1 (stocked chain not priced), C03 ×3 (engine tech for a misfire), C04 ×2 (ran out of steps before pricing).
 - **Grader fix after round 3:** `reply_none` phrases are now ignored when negated ("nothing was saved", "was not saved"); covered by an offline test in `test/offline-test.js`. No round-3 result was affected: its only C08 failures were in round 2, for a different reason (never requested approval).

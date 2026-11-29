@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Shop-OS Parts Finder",
+  "version": "1.0.0",
+  "description": "For the Shop-OS receptionist: looks up special-order parts at online stores in background tabs, grouped per job. Never buys anything.",
+  "permissions": ["tabs", "tabGroups", "scripting", "storage"],
+  "host_permissions": [
+    "https://www.revzilla.com/*",
+    "https://www.rockymountainatvmc.com/*",
+    "https://www.ebay.com/*",
+    "https://www.partzilla.com/*",
+    "https://www.amazon.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://shop-os-class.vercel.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": { "default_title": "Shop-OS Parts Finder", "default_popup": "popup.html" }
+}

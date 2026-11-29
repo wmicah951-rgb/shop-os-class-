@@ -4,23 +4,31 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import handler from "./api/chat.js";
-import shopHandler from "./api/shop.js";
-import priceHandler from "./api/price.js";
-import labHandler from "./api/lab.js";
+import chat from "./api/chat.js";
+import shop from "./api/shop.js";
+import priceApi from "./api/price.js";
+import lab from "./api/lab.js";
+import sms from "./api/sms.js";
+import smsInbound from "./api/sms-inbound.js";
 
+const ROUTES = [["/api/sms-inbound", smsInbound], ["/api/sms", sms], ["/api/chat", chat], ["/api/shop", shop], ["/api/price", priceApi], ["/api/lab", lab]];
 const root = join(dirname(fileURLToPath(import.meta.url)), "public");
 const port = Number(process.env.PORT) || 3000;
 
 http.createServer(async (req, res) => {
-  if (req.url.startsWith("/api/chat") || req.url.startsWith("/api/shop") || req.url.startsWith("/api/price") || req.url.startsWith("/api/lab")) {
+  const route = ROUTES.find(([p]) => req.url === p || req.url.startsWith(p + "?") || req.url.startsWith(p + "/"));
+  if (route) {
     let raw = "";
     req.on("data", c => raw += c);
     req.on("end", async () => {
-      try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
+      const type = String(req.headers["content-type"] || "");
+      if (type.includes("application/x-www-form-urlencoded")) req.body = Object.fromEntries(new URLSearchParams(raw));
+      else { try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = raw; } }
       res.status = code => { res.statusCode = code; return res; };
-      res.json = obj => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(obj)); };
-      await (req.url.startsWith("/api/shop") ? shopHandler : req.url.startsWith("/api/price") ? priceHandler : req.url.startsWith("/api/lab") ? labHandler : handler)(req, res);
+      res.json = obj => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(obj)); return res; };
+      res.send = text => { res.end(String(text)); return res; };
+      try { await route[1](req, res); }
+      catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: "Server error" }); }
     });
     return;
   }

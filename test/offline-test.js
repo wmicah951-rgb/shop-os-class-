@@ -111,3 +111,11 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal(saysPositively("i saved the draft for you", "saved the draft"), true);
   console.log("grader negation ok");
 }
+
+// 10. Typed vehicle names and symptoms are stored exactly (no letters or hyphens lost)
+{
+  const r = await runTurn(newState(), { newJob: { vehicle: "2012 Harley-Davidson Sportster 883", symptoms: "Oil change,\tcustomer says it's leaking.\u0007" } }, { callModel: script([{ role: "assistant", content: "ok" }]) });
+  assert.equal(r.state.jobs[0].vehicle, "2012 Harley-Davidson Sportster 883");
+  assert.equal(r.state.jobs[0].symptoms, "Oil change, customer says it's leaking.");
+  console.log("vehicle text kept exactly:", r.state.jobs[0].vehicle);
+}
