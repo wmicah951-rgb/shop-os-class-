@@ -971,6 +971,12 @@ function pollSms(t){
     if (!sm || !sm.id || sm.status !== "pending" || f.stage !== "sent" || Date.now() - started > 20 * 60000){ clearInterval(smsTimers[t]); return; }
     try {
       const d = await fetch("/api/sms?id=" + encodeURIComponent(sm.id)).then(r => r.json());
+      if (d.status === "failed"){
+        clearInterval(smsTimers[t]);
+        f.sms = { error: d.error || "The text couldn't be delivered.", preview: smsPreviewText(t, f), status: "preview" };
+        logEvent(t, "System", "The text to the number ending in " + (sm.last4 || "?") + " wasn't delivered: " + (d.error || "unknown reason") + " Showing the preview instead.");
+        persist(); refreshTicket(); return;
+      }
       if (d.status === "approved" || d.status === "declined"){
         clearInterval(smsTimers[t]);
         Object.assign(sm, { status: d.status, decision: d.status, reply: d.reply });

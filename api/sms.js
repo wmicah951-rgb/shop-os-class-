@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { getShopData } from "../lib/shopdata.js";
 import { price, cleanEstimateInput } from "../lib/tools.js";
-import { smsConfig, normalizePhone, hashPhone, safeEqual, sendSms, twilioErrorText, createApproval, setStatus, getApproval, buildEstimateText } from "../lib/sms.js";
+import { smsConfig, normalizePhone, hashPhone, safeEqual, sendSms, twilioErrorText, createApproval, setStatus, getApproval, buildEstimateText, setTwilioSid, checkDelivery, deliveryErrorText } from "../lib/sms.js";
 
 const hits = new Map();
 function limited(key, max, windowMs) {
@@ -24,7 +24,15 @@ export default async function handler(req, res) {
     if (!id) return res.status(200).json({ texting: cfg.ready });
     const rec = await getApproval(String(id).slice(0, 40)).catch(() => null);
     if (!rec) return res.status(404).json({ error: "Not found." });
-    return res.status(200).json({ id: rec.id, ticket: rec.ticket, status: rec.status, reply: rec.reply || "", decided_at: rec.decided_at || null, last4: rec.phone_last4 });
+    let status = rec.status, error = "";
+    if (status === "pending" && rec.twilio_sid && cfg.ready) {
+      const d = await checkDelivery(cfg, rec.twilio_sid).catch(() => null);
+      if (d && (d.status === "undelivered" || d.status === "failed")) {
+        status = "failed"; error = deliveryErrorText(Number(d.error_code));
+        await setStatus(rec.id, "failed").catch(() => {});
+      }
+    } else if (status === "failed") error = "The text couldn't be delivered.";
+    return res.status(200).json({ id: rec.id, ticket: rec.ticket, status, error, reply: rec.reply || "", decided_at: rec.decided_at || null, last4: rec.phone_last4 });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
 
@@ -50,7 +58,8 @@ export default async function handler(req, res) {
   const id = randomBytes(9).toString("base64url");
   await createApproval({ id, ticket, phone_hash: phoneHash, phone_last4: to.slice(-4), total: priced.total, summary: text, status: "pending", created_at: Date.now() });
   try {
-    await sendSms(cfg, to, text);
+    const sent = await sendSms(cfg, to, text);
+    if (sent && sent.sid) await setTwilioSid(id, sent.sid).catch(() => {});
   } catch (e) {
     await setStatus(id, "failed").catch(() => {});
     return res.status(502).json({ error: twilioErrorText(e) });
