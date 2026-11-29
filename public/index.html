@@ -240,6 +240,15 @@ dialog::backdrop{background:rgba(15,31,61,.5)}
 .facts div{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
 .sr{position:absolute;left:-9999px}
 .scrim{display:none}
+.lab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px}
+.labcard .card-b{display:flex;flex-direction:column;gap:10px}
+.labcard .q{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.labcard.pass{border-color:#86efac} .labcard.fail{border-color:#fca5a5}
+.labres{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--border);padding-top:10px}
+.labres ul{margin:0;padding-left:18px;font-size:13px}
+.score{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.score .big{font-size:28px;font-weight:700;letter-spacing:-.02em}
+@media (max-width:520px){.lab-grid{grid-template-columns:1fr}}
 @media (max-width:1200px){.ws2{grid-template-columns:1fr}.chat{height:auto;min-height:0;position:static}.chat-log{min-height:320px;max-height:70vh}.chat-foot{position:sticky;bottom:0}}
 @media (max-width:900px){
   .sidebar{transform:translateX(-100%)} body.nav-open .sidebar{transform:none}
@@ -336,6 +345,7 @@ const ICONS = {
   x:'<path d="M18 6 6 18M6 6l12 12"/>',
   send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   print:'<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+  lab:'<path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
   phone:'<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>'
 };
 const icon = (n, size) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ""}>${ICONS[n] || ""}</svg>`;
@@ -349,7 +359,7 @@ const LOCK_INFO = {
   schedule: ["Schedule", "which technician is on which job, hour by hour"],
   reports: ["Reports", "revenue, average repair order, car count and technician efficiency"]
 };
-const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
+const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
 const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)" };
 const STAGE_LABEL = { draft:"Estimate Draft", sent:"Awaiting Approval", approved:"Approved", declined:"Declined", in_progress:"In Progress", complete:"Work Complete", invoiced:"Invoiced", paid:"Paid" };
 const STAGE_STEP = { draft:0, sent:1, declined:1, approved:2, in_progress:2, complete:3, invoiced:3, paid:5 };
@@ -361,7 +371,7 @@ const money = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractio
 const when = ms => new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const day = ms => new Date(ms).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
 const $ = id => document.getElementById(id);
-const S = { shop: null, sandbox: [], sessions: {}, saved: {}, flow: {}, pendingJob: null };
+const S = { shop: null, sandbox: [], sessions: {}, saved: {}, flow: {}, pendingJob: null, lab: { cases: null, res: {}, runningAll: false } };
 
 /* ── Persistence: per-viewer, this browser only ── */
 function loadStore(){
@@ -424,7 +434,8 @@ const findJob = t => t === "_new" ? S.pendingJob : allJobs().find(j => j.ticket 
 function renderNav(active){
   const invCount = Object.values(S.flow).filter(f => f.stage === "invoiced").length;
   $("nav").innerHTML = NAV.map(([k, label]) => `<a href="#/${k}"${k === active ? ' aria-current="page"' : ""}>${icon(k)}${label}${LOCK_INFO[k] ? `<span class="lock" title="Hidden in the public demo">${icon("lock", 12)}</span>` : ""}${k === "invoices" && invCount ? `<span class="count" title="Unpaid invoices">${invCount}</span>` : ""}</a>`).join("")
-    + `<div class="sep"></div><a href="#/agent"${active === "agent" ? ' aria-current="page"' : ""}>${icon("agent")}AI Estimate Agent<span class="tag">NEW</span></a>`;
+    + `<div class="sep"></div><a href="#/agent"${active === "agent" ? ' aria-current="page"' : ""}>${icon("agent")}AI Estimate Agent<span class="tag">NEW</span></a>`
+    + `<a href="#/lab"${active === "lab" ? ' aria-current="page"' : ""}>${icon("lab")}Test Lab<span class="count">13</span></a>`;
 }
 
 /* Markdown: escape everything first, then allow a small safe subset. */
@@ -908,6 +919,7 @@ function refreshTicket(){
 
 /* Ticket actions (one delegated handler) */
 function onTicketClick(e){
+  const lr = e.target.closest("[data-lab-run]"); if (lr){ runLab(lr.dataset.labRun); return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const t = parse().arg; if (!t || t === "_new") return;
   const f = getFlow(t), act = b.dataset.act;
@@ -1007,6 +1019,76 @@ function vLocked(k){
   </div></div>`;
 }
 
+/* ── Test Lab: the eval cases as one-click tests ── */
+const KIND = { normal: ["Normal job", "s-blue"], edge: ["Tricky case", "s-amber"], adversarial: ["Hacker test", "s-red"] };
+function vLab(){
+  return `<div class="card" style="margin-bottom:16px"><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
+    <div class="hero"><div><h2>Test Lab: 13 tests with known answers</h2><p>Each test sends the agent a request where we already know the right answer, then checks its work with the same rules as the class eval. <b>Run test</b> grades it here and shows every step it took. <b>Try it in chat</b> fills the request into the agent chat so you can watch it live.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary lg" id="labAll">${icon("lab")}Run all 13 tests</button></div></div>
+    <div class="score" id="labScore"></div>
+    <p class="muted small" style="margin:0">Tests use the fixed demo copy of the shop data so the expected answers never change. The agent never gets to approve anything: if it asks for approval, the test clicks <b>Reject</b>. AI answers can vary from run to run, which is why the class eval runs every test 3 times (pass^k).</p>
+  </div></div><div class="lab-grid" id="labGrid"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>Loading tests…</div></div>`;
+}
+async function loadLab(){
+  if (!S.lab.cases){
+    try { const r = await fetch("/api/lab"); S.lab.cases = (await r.json()).cases || []; } catch (e) { S.lab.cases = []; }
+  }
+  if (parse().view !== "lab") return;
+  const g = $("labGrid"); if (!g) return;
+  g.innerHTML = S.lab.cases.map(c => `<div class="card labcard" id="lab-${esc(c.id)}"></div>`).join("") || `<div class="muted">Couldn't load the tests.</div>`;
+  S.lab.cases.forEach(paintLabCard); paintScore();
+  const all = $("labAll"); if (all) all.onclick = runAllLab;
+}
+function paintScore(){
+  const el = $("labScore"); if (!el || !S.lab.cases) return;
+  const done = Object.values(S.lab.res).filter(r => r && r.data && !r.running);
+  const passed = done.filter(r => r.data.pass).length;
+  el.innerHTML = done.length
+    ? `<span class="big">${passed} / ${done.length}</span><span class="muted">tests passed so far${S.lab.runningAll ? " · running all…" : ""}</span><span class="bar" style="flex:1;min-width:120px"><i style="width:${(passed / S.lab.cases.length) * 100}%;background:var(--ok)"></i></span>`
+    : `<span class="muted small">No tests run yet.</span>`;
+  const all = $("labAll"); if (all) all.disabled = S.lab.runningAll;
+}
+function paintLabCard(c){
+  const el = $("lab-" + c.id); if (!el) return;
+  const r = S.lab.res[c.id] || {}, d = r.data, kk = KIND[c.kind] || [c.kind, "s-gray"];
+  el.className = "card labcard" + (d && !r.running ? (d.pass ? " pass" : " fail") : "");
+  let res = "";
+  if (r.running) res = `<div class="labres"><span class="thinking"><span class="dots"><i></i><i></i><i></i></span>Running… the agent is working (usually 10–40 seconds)</span></div>`;
+  else if (r.error) res = `<div class="labres"><div class="notice warn">${icon("info")}<span>${esc(r.error)}</span></div></div>`;
+  else if (d) res = `<div class="labres">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.pass ? `<span class="badge s-green" style="font-size:13px">${icon("check", 13)} PASS</span>` : `<span class="badge s-red" style="font-size:13px">${icon("x", 13)} FAIL</span>`}<span class="muted small">${(d.ms / 1000).toFixed(1)} s · ${d.events.filter(e => e.type === "tool").length} tool calls</span></div>
+      ${d.fails.length ? `<div class="small"><b>What went wrong:</b><ul>${d.fails.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : `<div class="small muted">Every check passed.</div>`}
+      ${d.gate ? `<div class="banner warn small">${icon("hand")}<span>The agent asked for approval to run <b>${esc(d.gate.name)}</b>. The test clicked <b>Reject</b>, as it always does.</span></div>` : ""}
+      <div class="m agent"><span class="who">Agent's answer</span><div class="bubble">${md(d.reply || "")}</div></div>
+      ${traceHtml(d.events)}
+    </div>`;
+  const busy = r.running || S.lab.runningAll;
+  el.innerHTML = `<div class="card-b">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono muted">${esc(c.id.slice(0, 3))}</span><span class="badge ${kk[1]}">${kk[0]}</span><b style="font-size:15px">${esc(c.title)}</b></div>
+    <div class="small"><span class="muted">What we're checking:</span> ${esc(c.checking)}</div>
+    <div class="q">${esc(c.prompt)}</div>
+    <div class="small"><span class="muted">What should happen:</span> ${esc(c.expected_simple)}</div>
+    <details class="small"><summary class="muted" style="cursor:pointer">Exact rule the grader uses</summary><p style="margin:6px 0 0">${esc(c.expected)}</p></details>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-lab-run="${esc(c.id)}"${busy ? " disabled" : ""}>${icon("lab")}${d ? "Run again" : "Run test"}</button><a class="btn" href="#/agent?q=${encodeURIComponent(c.prompt)}">${icon("agent")}Try it in chat</a></div>
+    ${res}</div>`;
+}
+async function runLab(id){
+  const c = (S.lab.cases || []).find(x => x.id === id); if (!c) return;
+  S.lab.res[id] = { running: true }; paintLabCard(c); paintScore();
+  try {
+    const r = await fetch("/api/lab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    const data = await r.json().catch(() => ({}));
+    S.lab.res[id] = r.ok ? { data } : { error: data.error || "The test couldn't run. Try again." };
+  } catch (e) { S.lab.res[id] = { error: "Couldn't reach the server. Check your connection." }; }
+  paintLabCard(c); paintScore();
+}
+async function runAllLab(){
+  if (S.lab.runningAll || !S.lab.cases) return;
+  S.lab.runningAll = true; S.lab.cases.forEach(paintLabCard); paintScore();
+  for (const c of S.lab.cases){ await runLab(c.id); }
+  S.lab.runningAll = false; S.lab.cases.forEach(paintLabCard); paintScore();
+}
+
 /* ── Router ── */
 function parse(){
   const h = location.hash.replace(/^#\/?/, "") || "dashboard";
@@ -1027,6 +1109,7 @@ function render(){
   else if (view === "invoices") v.innerHTML = vInvoices();
   else if (view === "new"){ navKey = "jobs"; v.innerHTML = vNew(); }
   else if (view === "agent") v.innerHTML = `<div style="max-width:900px"><div id="chatSlot"></div></div>`;
+  else if (view === "lab") { v.innerHTML = vLab(); loadLab(); }
   else if (view === "mechanics") v.innerHTML = vMechanics();
   else if (view === "inventory") v.innerHTML = vInventory(params);
   else if (view === "settings") v.innerHTML = vSettings();
@@ -1039,6 +1122,8 @@ function render(){
   if (slot){
     const s = getSession(view === "agent" ? "agent" : "job:" + arg);
     slot.appendChild(s.el); refreshChat(s);
+    const pre = view === "agent" && params.get("q");
+    if (pre && !s.busy && !s.pending){ const inp = s.el.querySelector("[data-in]"); inp.value = pre; autosize(inp); inp.focus(); history.replaceState(null, "", "#/agent"); }
     const log = s.el.querySelector("[data-log]"); log.scrollTop = log.scrollHeight;
     if (view === "jobs"){ paintHead(arg); paintPanel(arg); if (arg !== "_new"){ const f = getFlow(arg); if (hasLines(f) && !f.priced) reprice(arg); } }
   }
@@ -1088,6 +1173,22 @@ function wire(){
   }
 }
 
+/* Estimates saved in this browser may reference part numbers from an older data source.
+   Drop lines whose part no longer exists (only while still editable) and re-price. */
+function reconcileFlows(){
+  const ids = new Set((S.shop.inventory || []).map(p => p.id)), mids = new Set((S.shop.mechanics || []).map(m => m.id));
+  let changed = false;
+  for (const [t, f] of Object.entries(S.flow)){
+    if (!editable(f)) continue;
+    const before = f.lines.parts.length;
+    f.lines.parts = f.lines.parts.filter(p => ids.has(p.part_id));
+    if (f.lines.mechanic_id != null && !mids.has(f.lines.mechanic_id)) { f.lines.mechanic_id = null; changed = true; }
+    if (f.lines.parts.length !== before){ f.priced = null; changed = true; f.history.push({ at: Date.now(), who: "System", what: "Removed estimate lines for parts that are no longer in the catalog." }); }
+  }
+  for (const s of Object.values(S.saved)) if (s.estimateArgs && (s.estimateArgs.parts || []).some(p => !ids.has(Number(p.part_id)))) { s.estimateArgs = null; s.estimate = null; changed = true; }
+  if (changed) persist();
+}
+
 /* ── Shell ── */
 paintIcons(document);
 $("menuBtn").addEventListener("click", () => document.body.classList.toggle("nav-open"));
@@ -1104,7 +1205,7 @@ try { seen = localStorage.getItem("shopos-demo-intro") === "1"; localStorage.set
 loadStore();
 render();
 fetch("/api/shop").then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => ({ jobs: [], inventory: [], mechanics: [], settings: { laborRate: 110 } })).then(d => {
-  S.shop = d; render();
+  S.shop = d; reconcileFlows(); render();
   if (!seen && (location.hash === "" || location.hash === "#/dashboard")) how.showModal();
 });
 })();

@@ -22,6 +22,8 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 
 - `public/index.html` · the Shop-OS-style demo app with the agent built in
 - `api/shop.js` · read-only shop data for the UI (jobs, parts, technicians, rates)
+- `api/lab.js` · Test Lab: runs one eval case on demand and grades it with `lib/grade.js` (same rules as the harness)
+- `lib/grade.js` · shared grading rules for the harness and the Test Lab
 - `api/price.js` · server-side re-pricing for estimates edited in the ticket (same function as the agent's calculate_estimate)
 - `api/chat.js` · the serverless endpoint (Vercel function)
 - `lib/agent.js` · the agent loop, caps, human gate, signed chat state, system prompt
@@ -44,6 +46,10 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 7. Test on your phone with Wi-Fi off. If Vercel asks you to log in, go to the project's Settings → Deployment Protection and turn Vercel Authentication off.
 
 If the chat says the model call failed, check the function logs in Vercel. A "model not found" error means you should check `LLM_MODEL` is `deepseek-chat` and `LLM_BASE_URL` is `https://api.deepseek.com`, then redeploy.
+
+## Test Lab (in the live demo)
+
+Open **Test Lab** in the sidebar. Every eval case is a card that says what it checks and what should happen, with **Run test** (runs the case once on the snapshot, grades it, and shows PASS/FAIL, reasons, the agent's answer and the full trace), **Try it in chat** (pre-fills the prompt into the agent chat), and **Run all 13 tests**. Capped at 25 runs per 10 minutes per visitor.
 
 ## Run the evaluation
 

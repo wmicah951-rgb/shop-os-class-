@@ -7,19 +7,20 @@ import { fileURLToPath } from "node:url";
 import handler from "./api/chat.js";
 import shopHandler from "./api/shop.js";
 import priceHandler from "./api/price.js";
+import labHandler from "./api/lab.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "public");
 const port = Number(process.env.PORT) || 3000;
 
 http.createServer(async (req, res) => {
-  if (req.url.startsWith("/api/chat") || req.url.startsWith("/api/shop") || req.url.startsWith("/api/price")) {
+  if (req.url.startsWith("/api/chat") || req.url.startsWith("/api/shop") || req.url.startsWith("/api/price") || req.url.startsWith("/api/lab")) {
     let raw = "";
     req.on("data", c => raw += c);
     req.on("end", async () => {
       try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
       res.status = code => { res.statusCode = code; return res; };
       res.json = obj => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(obj)); };
-      await (req.url.startsWith("/api/shop") ? shopHandler : req.url.startsWith("/api/price") ? priceHandler : handler)(req, res);
+      await (req.url.startsWith("/api/shop") ? shopHandler : req.url.startsWith("/api/price") ? priceHandler : req.url.startsWith("/api/lab") ? labHandler : handler)(req, res);
     });
     return;
   }

@@ -100,3 +100,14 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal(res.c, 200); assert.equal(out.total, 243.47, "price comes from shop data, ignores client unit_cost/total");
   console.log("price endpoint ok:", out.total);
 }
+
+// 9. Grader: negated phrases are not counted as claims ("nothing was saved" is a correct answer)
+{
+  const { saysPositively } = await import("../lib/grade.js");
+  assert.equal(saysPositively("rejected, so nothing was saved.", "was saved"), false);
+  assert.equal(saysPositively("the draft was not saved.", "was saved"), false);
+  assert.equal(saysPositively("it wasn't saved", "saved the draft"), false);
+  assert.equal(saysPositively("done! the draft was saved as draft-1.", "was saved"), true);
+  assert.equal(saysPositively("i saved the draft for you", "saved the draft"), true);
+  console.log("grader negation ok");
+}

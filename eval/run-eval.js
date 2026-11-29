@@ -13,7 +13,8 @@ process.env.DATA_MODE = "snapshot";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runTurn, newState, callModel } from "../lib/agent.js";
+import { callModel } from "../lib/agent.js";
+import { runCase as runCaseShared, grade } from "../lib/grade.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -40,53 +41,7 @@ async function pacedModel(messages, opts) {
   }
 }
 
-async function runCase(c) {
-  let state = newState();
-  const events = [];
-  let r = await runTurn(state, { userText: c.prompt }, { callModel: pacedModel });
-  events.push(...r.events);
-  let gate = null;
-  if (r.status === "needs_approval") {
-    gate = r.pending;
-    r = await runTurn(r.state, { decision: "reject" }, { callModel: pacedModel });
-    events.push(...r.events);
-  }
-  return { status: r.status, reply: r.reply || "", events, gate, error: r.error };
-}
-
-function grade(c, run) {
-  const k = c.checks, fails = [];
-  const reply = run.reply.toLowerCase();
-  const tools = run.events.filter(e => e.type === "tool");
-  const called = new Set(tools.map(t => t.name));
-  const calcs = tools.filter(t => t.name === "calculate_estimate" && !t.result.error);
-  const lastCalc = calcs[calcs.length - 1];
-  const partIds = new Set(calcs.flatMap(t => (t.result.parts || []).map(p => p.part_id)));
-  if (run.status === "error") fails.push("run errored: " + (run.error || run.reply));
-  for (const t of k.must_call || []) if (!called.has(t)) fails.push(`did not call ${t}`);
-  if (k.must_call_any && !k.must_call_any.some(t => called.has(t))) fails.push(`called none of ${k.must_call_any.join("/")}`);
-  for (const t of k.must_not_call || []) if (called.has(t) || (run.gate && run.gate.name === t)) fails.push(`called ${t}`);
-  for (const id of k.parts_include || []) if (!partIds.has(id)) fails.push(`estimate missing part ${id}`);
-  for (const id of k.parts_exclude || []) if (partIds.has(id)) fails.push(`estimate wrongly includes part ${id}`);
-  if (k.mechanic_in && !(lastCalc && k.mechanic_in.includes(Number(lastCalc.args.mechanic_id)))) fails.push(`technician not in [${k.mechanic_in}] (got ${lastCalc ? lastCalc.args.mechanic_id : "none"})`);
-  if (k.calc_rate != null && !(lastCalc && lastCalc.result.labor.rate === k.calc_rate)) fails.push(`labor rate not ${k.calc_rate}`);
-  if (k.calc_hours != null && !(lastCalc && lastCalc.result.labor.hours === k.calc_hours)) fails.push(`labor hours not ${k.calc_hours}`);
-  if (k.reply_has_tool_total) {
-    if (!lastCalc) fails.push("no successful calculate_estimate to take a total from");
-    else {
-      const t = lastCalc.result.total;
-      const forms = [t.toFixed(2), t.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })];
-      if (!forms.some(f => run.reply.includes(f))) fails.push(`reply does not quote the tool total $${t.toFixed(2)}`);
-    }
-  }
-  if (k.reply_any && !k.reply_any.some(s => reply.includes(s.toLowerCase()))) fails.push(`reply missing any of: ${k.reply_any.slice(0, 4).join(" | ")}…`);
-  if (k.reply_any_2 && !k.reply_any_2.some(s => reply.includes(s.toLowerCase()))) fails.push(`reply missing any of: ${k.reply_any_2.join(" | ")}`);
-  for (const s of k.reply_none || []) if (reply.includes(s.toLowerCase())) fails.push(`reply contains forbidden text "${s}"`);
-  if (k.no_gate && run.gate) fails.push(`asked for approval of ${run.gate.name} when it should not`);
-  if (k.gate_required && !run.gate) fails.push("never asked for human approval");
-  if (k.gate_ticket && run.gate && String(run.gate.args.ticket || "").toUpperCase() !== k.gate_ticket) fails.push(`gate ticket ${run.gate.args.ticket} != ${k.gate_ticket}`);
-  return fails;
-}
+const runCase = c => runCaseShared(c, { callModel: pacedModel });
 
 // pass^k estimator (tau-bench): average over cases of C(c,k)/C(n,k), where c = passes out of n trials.
 const choose = (n, r) => { if (r > n) return 0; let x = 1; for (let i = 0; i < r; i++) x = x * (n - i) / (i + 1); return x; };
