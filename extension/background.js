@@ -29,7 +29,8 @@ async function lookup({ ticket, vehicle, queries, requestId }, appTab) {
 
   const jobs = [];
   for (const q of qs) for (const s of stores) {
-    const tab = await chrome.tabs.create({ url: s.url(q), active: false, windowId: appTab.windowId });
+    // index past the end = always open at the end of the tab bar, so new tabs never join some other tab group
+    const tab = await chrome.tabs.create({ url: s.url(q), active: false, windowId: appTab.windowId, index: 10000 });
     jobs.push({ tab, q, store: s });
   }
   const groupId = await groupForJob(ticket, vehicle, appTab.windowId, jobs.map(j => j.tab.id));

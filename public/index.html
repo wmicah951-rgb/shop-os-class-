@@ -1404,6 +1404,7 @@ $("howBtn").addEventListener("click", () => how.showModal());
 how.addEventListener("click", e => { if (e.target === how || e.target.closest("[data-close]")) how.close(); });
 $("view").addEventListener("click", onTicketClick);
 $("view").addEventListener("input", onTicketInput);
+$("view").addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "webQ"){ e.preventDefault(); const t = parse().arg; if (t && t !== "_new") findOnline(t); } });
 $("view").addEventListener("change", onTicketInput);
 window.addEventListener("hashchange", render);
 let seen = false;
