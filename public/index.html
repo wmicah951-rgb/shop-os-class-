@@ -250,6 +250,55 @@ dialog::backdrop{background:rgba(15,31,61,.5)}
 .score{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .score .big{font-size:28px;font-weight:700;letter-spacing:-.02em}
 @media (max-width:520px){.lab-grid{grid-template-columns:1fr}}
+/* ── Readability pass: tinted page, framed cards, shaded headers, numbered sections ── */
+:root{ --bg:#e8edf4; --fg:#0f172a; --border:#d3dbe6; --muted-fg:#516076; --head:#f3f6fa; --shadow:0 1px 2px rgba(15,31,61,.06),0 4px 14px rgba(15,31,61,.06); }
+body{font-size:14.5px}
+.content{padding:22px 26px}
+.card{border-color:var(--border);box-shadow:var(--shadow)}
+.card-h{background:var(--head);border-bottom:1px solid var(--border);padding:12px 20px;border-radius:12px 12px 0 0}
+.card-h h2{font-size:15.5px;font-weight:700}
+.kpi{border-top:4px solid var(--primary)}
+.kpis .kpi:nth-child(2){border-top-color:#f59e0b} .kpis .kpi:nth-child(3){border-top-color:#8b5cf6} .kpis .kpi:nth-child(4){border-top-color:#16a34a}
+table.t thead th{background:var(--head);color:#334155;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+table.t tbody tr:nth-child(even) td{background:#fafbfd}
+table.t tbody tr:hover td{background:#eef4ff}
+.tabs{background:var(--head);padding:0 10px}
+.tabs a{font-size:13.5px;padding:13px 14px 11px}
+.tabs a[aria-current="page"]{color:var(--primary);border-bottom:3px solid var(--primary);font-weight:700;background:#fff;border-radius:8px 8px 0 0}
+.panel{gap:16px;background:#f7f9fc}
+.thead .title{font-size:20px;font-weight:700}
+.concern{background:#f5f8fd;border-color:#c9d6ea;border-left:4px solid var(--primary)}
+.stp i{height:8px}
+.chat-h{background:var(--head)}
+.chat-log{background:#f1f5fa}
+.in{border-color:#c7d1de}
+.in:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px hsl(217 91% 53% / .15)}
+.banner{padding:11px 13px}
+.sec{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(15,31,61,.05)}
+.sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 14px;background:var(--head);border-bottom:1px solid var(--border);font-weight:700;font-size:14.5px;border-left:5px solid var(--primary)}
+.sec-n{width:24px;height:24px;border-radius:99px;display:grid;place-items:center;color:#fff;font-size:12.5px;font-weight:700;background:var(--primary);flex:none}
+.sec-b{padding:14px;display:flex;flex-direction:column;gap:12px}
+.sec-blue .sec-h{border-left-color:#2563eb} .sec-blue .sec-n{background:#2563eb}
+.sec-amber .sec-h{border-left-color:#f59e0b} .sec-amber .sec-n{background:#d97706}
+.sec-teal .sec-h{border-left-color:#0d9488} .sec-teal .sec-n{background:#0d9488}
+.sec-green .sec-h{border-left-color:#16a34a} .sec-green .sec-n{background:#16a34a}
+.sec .tbl-wrap{border:1px solid var(--border);border-radius:10px;overflow-x:auto}
+.totals{background:#f6fbf7;border:1px solid #cfe8d6;border-radius:10px;padding:12px 14px;font-size:14px}
+.totals .grand{border-top:2px solid #14532d;color:#14532d}
+.subhead{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#334155;margin-bottom:-4px}
+.searchbar{display:flex;align-items:center;gap:8px;border:2px solid var(--primary);border-radius:12px;padding:6px 6px 6px 12px;background:#fff;flex-wrap:wrap}
+.searchbar input{flex:1;min-width:160px;border:0;outline:0;font:inherit;font-size:15px;padding:6px 2px;background:transparent;color:var(--fg)}
+.vehicle-tag{background:var(--primary-soft);color:hsl(217 80% 35%);font-weight:600;font-size:12.5px;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.matchbox{border:1px solid var(--border);border-radius:10px;background:#fff;overflow:hidden}
+.matchbox-h{background:#fffaf0;border-bottom:1px solid #f3e3c3;padding:8px 12px;font-size:13px}
+.matchrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #eef1f5;font-size:13px}
+.matchrow:last-child{border-bottom:0}
+.matchrow:hover{background:#f8fbff}
+.conf{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;cursor:help}
+.conf-high{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.conf-medium{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.conf-low{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
+.orderlist{border:1px dashed #94a3b8;border-radius:10px;padding:10px 12px;background:#fcfdff;display:flex;flex-direction:column;gap:6px}
 @media (max-width:1200px){.ws2{grid-template-columns:1fr}.chat{height:auto;min-height:0;position:static}.chat-log{min-height:320px;max-height:70vh}.chat-foot{position:sticky;bottom:0}}
 @media (max-width:900px){
   .sidebar{transform:translateX(-100%)} body.nav-open .sidebar{transform:none}
@@ -811,27 +860,29 @@ function pEstimate(t, f){
   const rows = f.lines.parts.map((p, i) => {
     const it = inv.find(x => x.id === p.part_id) || { name: "Unknown part", partNumber: "", unitCost: 0, quantity: 0 };
     const short = it.quantity < p.qty;
-    return `<tr><td><div style="font-weight:500">${esc(it.name)}</div><div class="muted small mono">${esc(it.partNumber)} · ${it.quantity} in stock${short ? ` <span class="badge s-amber">short ${p.qty - it.quantity}</span>` : ""}</div></td>
+    return `<tr><td><div style="font-weight:600">${esc(it.name)}</div><div class="muted small mono">${esc(it.partNumber)} · ${it.quantity} in stock${short ? ` <span class="badge s-amber">short ${p.qty - it.quantity}</span>` : ""}</div></td>
       <td class="num">${ed ? `<label class="sr" for="q${i}">Quantity</label><input id="q${i}" class="in qty" type="number" min="1" max="50" step="1" value="${p.qty}" data-qty="${i}">` : p.qty}</td>
-      <td class="num">${money(it.unitCost)}</td><td class="num">${money(it.unitCost * p.qty)}</td>
+      <td class="num">${money(it.unitCost)}</td><td class="num"><b>${money(it.unitCost * p.qty)}</b></td>
       <td style="width:34px">${ed ? `<button class="iconbtn" data-act="rm-part" data-i="${i}" aria-label="Remove ${esc(it.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`;
   }).join("");
   const avail = inv.filter(p => !f.lines.parts.some(x => x.part_id === p.id));
+  const sec = (n, color, title, extra, body) => `<section class="sec sec-${color}"><div class="sec-h"><span class="sec-n">${n}</span><span>${title}</span>${extra || ""}</div><div class="sec-b">${body}</div></section>`;
+  const sourceBadge = f.source ? `<span class="badge s-blue">${icon("agent", 12)} from ${esc(f.source)}${f.edited ? " · edited" : ""}</span>` : f.edited ? `<span class="badge s-gray">entered by you</span>` : "";
   return `${top}
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:14px">Parts</h3>${f.source ? `<span class="badge s-blue">${icon("agent", 12)} from ${esc(f.source)}${f.edited ? " · edited" : ""}</span>` : f.edited ? `<span class="badge s-gray">entered by you</span>` : ""}</div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No parts on this estimate.</td></tr>`}</tbody></table></div>
-    ${ed ? `<div class="addrow"><label class="sr" for="addPart">Add a part</label><select class="in" id="addPart"><option value="">Add a part from the catalog…</option>${avail.map(p => `<option value="${p.id}">${esc(p.name)} · ${money(p.unitCost)} · ${p.quantity} in stock</option>`).join("")}</select><label class="sr" for="addQty">Quantity</label><input class="in" id="addQty" type="number" min="1" max="50" value="1"><button class="btn" data-act="add-part">Add</button></div>
-    <p class="muted small" style="margin:-6px 0 0">Not in the catalog? Parts the shop doesn't stock are special-ordered. Mention it in the note to the customer.</p>` : ""}
-    ${pWebParts(t, f, ed)}
-    <h3 style="margin:4px 0 0;font-size:14px">Labor</h3>
-    <div class="labor">
-      <label class="f">Hours<input class="in" id="laborH" type="number" min="0" max="40" step="0.25" value="${f.lines.labor_hours}" ${ed ? "" : "disabled"}></label>
-      <label class="f">Technician<select class="in" id="laborM" ${ed ? "" : "disabled"}><option value="">Shop rate (${money(S.shop.settings.laborRate)}/h)</option>${mech.map(m => `<option value="${m.id}"${f.lines.mechanic_id === m.id ? " selected" : ""}>${esc(m.name)} · ${esc(m.specialty)} · ${money(m.laborRate)}/h</option>`).join("")}</select></label>
-    </div>
-    <label class="f">Note to the customer <span class="muted small" style="font-weight:400">(shown on their approval screen and the invoice)</span><textarea class="in" id="custNote" maxlength="400" ${ed ? "" : "disabled"} placeholder="e.g. Sprockets are special order and not included. Recommend a 1-hour diagnostic first.">${esc(f.note)}</textarea></label>
-    <div class="totals" id="estTotals"></div>
-    ${ed && unconfirmed(f) ? `<div class="banner warn small">${icon("info")}<span>${unconfirmed(f)} suggested part${unconfirmed(f) > 1 ? "s need" : " needs"} a fit check (click ✓ Fits) before you can send the estimate.</span></div>` : ""}
-    ${ed ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn primary lg" data-act="send" ${hasLines(f) && f.priced ? "" : "disabled"}>${icon("send")}Send estimate to customer</button></div>` : ""}`;
+    ${sec(1, "blue", "Parts from the shop's shelf", sourceBadge, `
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No shop parts on this estimate.</td></tr>`}</tbody></table></div>
+      ${ed ? `<div class="addrow"><label class="sr" for="addPart">Add a part</label><select class="in" id="addPart"><option value="">Add a part from the shop's shelf…</option>${avail.map(p => `<option value="${p.id}">${esc(p.name)} · ${money(p.unitCost)} · ${p.quantity} in stock</option>`).join("")}</select><label class="sr" for="addQty">Quantity</label><input class="in" id="addQty" type="number" min="1" max="50" value="1"><button class="btn" data-act="add-part">Add</button></div>` : ""}`)}
+    ${sec(2, "amber", "Special-order parts · from online stores", `<span class="badge s-amber">web prices · check fit</span>`, pWebParts(t, f, ed))}
+    ${sec(3, "teal", "Labor & note to the customer", "", `
+      <div class="labor">
+        <label class="f">Hours<input class="in" id="laborH" type="number" min="0" max="40" step="0.25" value="${f.lines.labor_hours}" ${ed ? "" : "disabled"}></label>
+        <label class="f">Technician<select class="in" id="laborM" ${ed ? "" : "disabled"}><option value="">Shop rate (${money(S.shop.settings.laborRate)}/h)</option>${mech.map(m => `<option value="${m.id}"${f.lines.mechanic_id === m.id ? " selected" : ""}>${esc(m.name)} · ${esc(m.specialty)} · ${money(m.laborRate)}/h</option>`).join("")}</select></label>
+      </div>
+      <label class="f">Note to the customer <span class="muted small" style="font-weight:400">(shown on their approval screen and the invoice)</span><textarea class="in" id="custNote" maxlength="400" ${ed ? "" : "disabled"} placeholder="e.g. Sprockets are special order and not included. Recommend a 1-hour diagnostic first.">${esc(f.note)}</textarea></label>`)}
+    ${sec(4, "green", "Estimate total", "", `
+      <div class="totals" id="estTotals"></div>
+      ${ed && unconfirmed(f) ? `<div class="banner warn small">${icon("info")}<span>${unconfirmed(f)} suggested part${unconfirmed(f) > 1 ? "s need" : " needs"} a fit check (click ✓ Fits in section 2) before you can send the estimate.</span></div>` : ""}
+      ${ed ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn primary lg" data-act="send" ${hasLines(f) && f.priced ? "" : "disabled"}>${icon("send")}Send estimate to customer</button></div>` : ""}`)}`;
 }
 function normalizeArgs(a){ const f = { lines: null }; setLines(f, a, ""); return f.lines; }
 function paintTotals(t){
@@ -852,42 +903,65 @@ const STOPWORDS = new Set(["the", "and", "for", "with", "an", "of", "to", "in", 
 const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(w => w.length > 1);
 const isYear = w => /^(19|20)\d\d$/.test(w);
 const partWordsOf = (query, vehicle) => { const v = new Set(words(vehicle)); return words(query).filter(w => !v.has(w) && !isYear(w)); };
-const bikeWordsOf = vehicle => words(vehicle).filter(w => !isYear(w));
-/** How well a store listing matches "this part on this bike". 0 = not the part we asked for. */
-function scoreListing(name, partWords, bikeWords){
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * How sure are we that a store listing is the right part for this bike? 0-99 plus plain-English reasons.
+ *  part name matches the search ........ up to 45
+ *  mentions the make (e.g. Harley) ..... +10
+ *  mentions the model (e.g. Street Bob)  +15
+ *  listed years include the bike's year  +20   (listed years that EXCLUDE it cap the score at 15)
+ *  store ranked it #1 / #2 / #3 ......... +10 / +7 / +4
+ */
+function confidenceOf(name, query, vehicle, rank){
+  const key = partWordsOf(query, vehicle).filter(w => !STOPWORDS.has(w));
   const have = new Set(words(name).flatMap(w => [w, w.replace(/s$/, "")]));
-  const key = partWords.filter(w => !STOPWORDS.has(w));
-  if (!key.length) return 0;
   const hits = key.filter(w => have.has(w) || have.has(w.replace(/s$/, ""))).length;
-  if (hits < Math.max(1, Math.ceil(key.length / 2))) return 0;
-  return hits * 3 + bikeWords.filter(w => have.has(w)).length * 2;
+  if (!key.length || !hits || hits < Math.ceil(key.length / 2)) return { conf: 0, level: "none", reasons: [] };
+  const reasons = [hits === key.length ? "part name matches" : "part name partly matches"];
+  let c = Math.round(45 * hits / key.length);
+  const vw = words(vehicle).filter(w => !isYear(w)), year = Number(words(vehicle).find(isYear) || 0);
+  const make = vw[0], models = vw.slice(1).filter(w => w !== "davidson");
+  if (make && have.has(make)){ c += 10; reasons.push("says " + cap(make)); }
+  const mh = models.filter(m => have.has(m));
+  if (mh.length){ c += 15; reasons.push("mentions " + mh.map(cap).join(" ")); }
+  const ranges = [...String(name).matchAll(/((?:19|20)\d\d)\s*[-–]\s*((?:19|20)\d\d)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  if (year && ranges.length){
+    const fit = ranges.find(([a, b]) => year >= a && year <= b);
+    if (fit){ c += 20; reasons.push(`listed for ${fit[0]}–${fit[1]} (includes ${year})`); }
+    else { c = Math.min(c, 15); reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
+  } else if (year && new RegExp("\\b" + year + "\\b").test(String(name))){ c += 20; reasons.push("says " + year); }
+  if (rank <= 2){ c += [10, 7, 4][rank]; reasons.push(`store's #${rank + 1} result for this bike`); }
+  c = Math.max(1, Math.min(99, c));
+  return { conf: c, level: c >= 70 ? "high" : c >= 45 ? "medium" : "low", reasons };
 }
-/** Group store results by searched part: relevant listings only, best first (most relevant, then cheapest). */
+const LEVEL_LABEL = { high: "High match", medium: "Medium match", low: "Low match" };
+const confChip = o => o && o.level && o.level !== "none" ? `<span class="conf conf-${o.level}" title="${esc((o.reasons || []).join(" · "))}">${LEVEL_LABEL[o.level]} · ${o.conf}%</span>` : "";
+/** Group store results by searched part: relevant listings only, sorted by confidence, then store rank, then price. */
 function partGroups(t){
   const w = S.web[t], job = findJob(t) || { vehicle: "" };
   if (!w || !w.results) return [];
-  const bw = bikeWordsOf(job.vehicle);
   return [...new Set(w.results.map(r => r.query))].map(q => {
-    const pw = partWordsOf(q, job.vehicle), options = [];
+    const options = [];
     w.results.filter(r => r.query === q).forEach(r => (r.items || []).forEach((it, rank) => {
-      const score = scoreListing(it.name, pw, bw);
-      if (score > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, store: r.store, score, rank });
+      const m = confidenceOf(it.name, q, job.vehicle, rank);
+      if (m.conf > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, store: r.store, rank, ...m });
     }));
-    // Best = most relevant, then the store's own ranking for this bike (stores rank by fitment), then price.
-    return { query: q, part: pw.join(" ") || q, options: options.slice(0, 6), searches: w.results.filter(r => r.query === q), blocked: w.results.filter(r => r.query === q && r.blocked).map(r => r.store) };
+    options.sort((a, b) => b.conf - a.conf || a.rank - b.rank || a.price - b.price);
+    return { query: q, part: partWordsOf(q, job.vehicle).join(" ") || q, options: options.slice(0, 5), searches: w.results.filter(r => r.query === q), blocked: w.results.filter(r => r.query === q && r.blocked).map(r => r.store) };
   });
 }
 const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
-/** Put the best match for each searched part into the estimate as a "suggested · check fit" line. */
+/** Fill in the best High/Medium match for each searched part as a "suggested · check fit" line. */
 function autoFill(t){
   const f = getFlow(t); if (!editable(f)) return 0;
   f.lines.custom = f.lines.custom || [];
   let n = 0;
   for (const g of partGroups(t)){
-    if (!g.options.length || f.lines.custom.some(c => c.query === g.query)) continue;
-    const it = g.options[0], lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
-    f.lines.custom.push({ name: it.name, qty: lk ? lk.qty : 1, unit_price: it.price, url: it.url, store: it.store, query: g.query, suggested: true });
-    logEvent(t, "Parts Finder", `Suggested ${it.name} at ${money(it.price)} from ${it.store} for “${g.part}” (best of ${g.options.length} matching listings). Needs a fit check.`);
+    const best = g.options[0];
+    if (!best || best.conf < 45 || f.lines.custom.some(c => c.query === g.query)) continue;
+    const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
+    f.lines.custom.push({ name: best.name, qty: lk ? lk.qty : 1, unit_price: best.price, url: best.url, store: best.store, query: g.query, conf: best.conf, level: best.level, reasons: best.reasons, suggested: true });
+    logEvent(t, "Parts Finder", `Suggested ${best.name} at ${money(best.price)} from ${best.store} for “${g.part}” (${LEVEL_LABEL[best.level]} ${best.conf}%: ${best.reasons.join(", ")}). Needs a fit check.`);
     n++;
   }
   if (n){ f.touched = true; reprice(t); }
@@ -895,34 +969,36 @@ function autoFill(t){
 }
 function pWebParts(t, f, ed){
   const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [], groups = partGroups(t);
-  let h = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px"><h3 style="margin:0;font-size:14px">Special-order parts (from online stores)</h3><span class="badge s-amber">web prices · check fit</span></div>
-    <p class="muted small" style="margin:0">When a part isn't on the shop's shelf, Shop-OS searches online parts stores for <b>that exact part on this bike</b> (${esc(job.vehicle)}) and fills in the store's top match, with cheaper options one click away. Check it fits, then click <b>✓ Fits</b>.</p>`;
-  if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
-  if (custom.length) h += `<div class="tbl-wrap"><table class="t"><thead><tr><th>Special-order part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${custom.map((c, i) => {
-      const gi = groups.findIndex(g => g.query === c.query), g = groups[gi];
-      const others = g ? g.options.map((o, oi) => ({ o, oi })).filter(x => !(x.o.url === c.url && x.o.price === c.unit_price)) : [];
-      return `<tr>
-      <td><div style="font-weight:500">${esc(c.name)}</div>
-        <div class="muted small">${c.suggested ? `<span class="badge s-amber">suggested · check fit</span>` : `<span class="badge s-green">fit checked</span>`} ${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</div>
-        ${ed && others.length ? `<details class="small" style="margin-top:4px"><summary class="muted" style="cursor:pointer">Other prices (${others.length} · cheapest ${money(Math.min(...others.map(x => x.o.price)))})</summary>${others.map(({ o, oi }) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span class="ellip" style="flex:1"><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a> <span class="muted">· ${esc(o.store)}</span></span><b class="mono">${money(o.price)}</b><button class="btn" data-act="swap-custom" data-i="${i}" data-g="${gi}" data-o="${oi}">Use this</button></div>`).join("")}</details>` : ""}</td>
-      <td class="num">${ed ? `<label class="sr" for="cq${i}">Quantity</label><input id="cq${i}" class="in qty" type="number" min="1" max="50" value="${c.qty}" data-cqty="${i}">` : c.qty}</td>
-      <td class="num">${money(c.unit_price)}</td><td class="num">${money(c.unit_price * c.qty)}</td>
-      <td style="white-space:nowrap">${ed && c.suggested ? `<button class="btn ok" data-act="confirm-custom" data-i="${i}">✓ Fits</button> ` : ""}${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`;
-    }).join("")}</tbody></table></div>`;
-  for (const g of groups.filter(g => !g.options.length)) h += `<div class="banner warn small">${icon("info")}<span>No matching price found online for <b>${esc(g.part)}</b>${g.blocked.length ? ` (${esc(g.blocked.join(", "))} showed a robot check)` : ""}. ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")} or add it by hand.</span></div>`;
+  let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>. Shop-OS searches online parts stores for <b>that exact part on a ${esc(job.vehicle)}</b>, scores every listing, and fills in the best match. Check it fits, then click <b>✓ Fits</b>.</p>`;
   if (ed){
-    h += `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="webQ">Part to look up</label><input class="in" id="webQ" placeholder="Look up another part, e.g. oil filter"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>${icon("search")}Find price</button></div>
-      <div class="muted small" style="margin-top:-6px">Searches online stores for <b>${esc(job.vehicle)}</b> + the part you type.</div>`;
+    h += `<div class="searchbar"><span class="muted">${icon("search")}</span><span class="vehicle-tag">${esc(job.vehicle)}</span><label class="sr" for="webQ">Part to look up</label><input id="webQ" placeholder="+ part name, e.g. oil filter, front brake pads, battery" autocomplete="off"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>Find price</button></div>`;
     if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension, which isn't active in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
-    h += `<details class="small"><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
+  }
+  if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
+  if (custom.length) h += `<div class="subhead">On this estimate</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${custom.map((c, i) => `<tr>
+      <td><div style="font-weight:600">${esc(c.name)}</div>
+        <div class="small" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">${c.suggested ? `<span class="badge s-amber">check fit</span>` : `<span class="badge s-green">fit checked</span>`}${confChip(c)}<span class="muted">${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</span></div></td>
+      <td class="num">${ed ? `<label class="sr" for="cq${i}">Quantity</label><input id="cq${i}" class="in qty" type="number" min="1" max="50" value="${c.qty}" data-cqty="${i}">` : c.qty}</td>
+      <td class="num">${money(c.unit_price)}</td><td class="num"><b>${money(c.unit_price * c.qty)}</b></td>
+      <td style="white-space:nowrap">${ed && c.suggested ? `<button class="btn ok" data-act="confirm-custom" data-i="${i}">✓ Fits</button> ` : ""}${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  if (ed) for (const [gi, g] of groups.map((g, i) => [i, g]).reverse()){
+    const inUse = custom.find(c => c.query === g.query);
+    h += `<div class="matchbox"><div class="matchbox-h">Matches for <b>“${esc(g.part)}”</b> <span class="muted">· best first</span>${g.blocked.length ? `<span class="muted small"> · ${esc(g.blocked.join(", "))} showed a robot check</span>` : ""}</div>`;
+    if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
+    else h += g.options.map((o, oi) => {
+      const added = inUse && inUse.url === o.url && inUse.unit_price === o.price;
+      return `<div class="matchrow">${confChip(o)}<span class="ellip" style="flex:1;min-width:0"><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a><span class="muted small"> · ${esc(o.store)}</span></span><b class="mono">${money(o.price)}</b>${added ? `<span class="badge s-green">on estimate</span>` : `<button class="btn" data-act="add-opt" data-g="${gi}" data-o="${oi}">${inUse ? "Use instead" : "Add"}</button>`}</div>`;
+    }).join("");
+    h += `</div>`;
+  }
+  if (ed) h += `<details class="small"><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
       <div class="addrow" style="grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr) auto;margin-top:8px">
         <label class="sr" for="cName">Part name</label><input class="in" id="cName" maxlength="120" placeholder="Part name + part number">
         <label class="sr" for="cPrice">Price</label><input class="in" id="cPrice" type="number" min="0" step="0.01" placeholder="Price">
         <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)">
         <button class="btn" data-act="custom-add">Add</button></div></details>`;
-  }
-  if (custom.length) h += `<div class="concern small" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted">a person buys these. Nothing is ordered automatically.</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
-      ${custom.map(c => `<div>☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
+  if (custom.length) h += `<div class="orderlist"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted small">a person buys these · nothing is ordered automatically</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
+      ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
   return h;
 }
 /** Ask the extension to search. With no queries, uses the typed part + this bike. */
@@ -932,7 +1008,7 @@ function findOnline(t, queries){
     const typed = ($("webQ") && $("webQ").value.trim()) || "";
     if (!typed){ S.web[t] = { ...(S.web[t] || {}), status: "Type the part name first, e.g. oil filter." }; return refreshTicket(); }
     queries = [`${job.vehicle} ${typed}`];
-    $("webQ").value = ""; // clear the box once the search starts
+    $("webQ").value = "";
   }
   queries = [...new Set(queries.map(q => String(q).trim()).filter(Boolean))].slice(0, 4);
   if (!queries.length) return;
@@ -953,9 +1029,9 @@ window.addEventListener("message", e => {
     if (m.error){ w.status = "Parts Finder: " + m.error; return refreshTicket(); }
     const fresh = m.results || [], qs = new Set(fresh.map(r => r.query));
     w.results = [...(w.results || []).filter(r => !qs.has(r.query)), ...fresh];
-    const groups = partGroups(m.ticket).filter(g => qs.has(g.query)), found = groups.filter(g => g.options.length).length;
-    const filled = autoFill(m.ticket);
-    w.status = `Found prices for ${found} of ${groups.length} part${groups.length === 1 ? "" : "s"}${filled ? ` and filled in the best match${filled > 1 ? "es" : ""}` : ""}. Open the store page to check it fits, then click ✓ Fits.`;
+    const groups = partGroups(m.ticket).filter(g => qs.has(g.query));
+    const filled = autoFill(m.ticket), sure = groups.filter(g => g.options[0] && g.options[0].conf >= 45).length;
+    w.status = `Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
     persist(); refreshTicket();
   }
 });
@@ -1167,6 +1243,7 @@ function onTicketClick(e){
   if (act === "web-find" && editable(f)){ findOnline(t); return; }
   if (act === "custom-add" && editable(f)){ const name = ($("cName").value || "").trim(), pr = Number($("cPrice").value), url = ($("cUrl").value || "").trim(); if (!name || !(pr > 0)){ $("cName").focus(); return; } (f.lines.custom = f.lines.custom || []).push({ name: name.slice(0, 120), qty: 1, unit_price: Math.round(pr * 100) / 100, url: /^https:\/\//.test(url) ? url : "", store: "" }); f.edited = true; logEvent(t, "You", "Added special-order part " + name + " by hand at " + money(pr) + "."); paintPanel(t); reprice(t); return; }
   if (act === "confirm-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)]; if (c){ c.suggested = false; logEvent(t, "You", "Checked that " + c.name + " fits. Kept it at " + money(c.unit_price) + "."); persist(); paintPanel(t); paintHead(t); } return; }
+  if (act === "add-opt" && editable(f)){ const g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (!o) return; f.lines.custom = f.lines.custom || []; const i = f.lines.custom.findIndex(c => c.query === g.query), lk = f.lookups && f.lookups.parts.find(p => p.search === g.query); const line = { name: o.name, qty: i >= 0 ? f.lines.custom[i].qty : (lk ? lk.qty : 1), unit_price: o.price, url: o.url, store: o.store, query: g.query, conf: o.conf, level: o.level, reasons: o.reasons, suggested: false }; if (i >= 0) f.lines.custom[i] = line; else f.lines.custom.push(line); f.edited = true; logEvent(t, "You", (i >= 0 ? "Switched to " : "Added ") + o.name + " from " + o.store + " at " + money(o.price) + " (" + o.conf + "% match)."); paintPanel(t); paintHead(t); reprice(t); return; }
   if (act === "swap-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)], g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (c && o){ Object.assign(c, { name: o.name, unit_price: o.price, url: o.url, store: o.store, suggested: false }); f.edited = true; logEvent(t, "You", "Picked " + o.name + " from " + o.store + " at " + money(o.price) + " instead."); paintPanel(t); reprice(t); } return; }
   if (act === "rm-custom" && editable(f)){ const c = (f.lines.custom || []).splice(Number(b.dataset.i), 1)[0]; f.edited = true; if (c) logEvent(t, "You", "Removed special-order part " + c.name + "."); paintPanel(t); reprice(t); return; }
   if (act === "order-copy"){ const txt = orderListText(t, f); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy order list"; }, 1500); }).catch(() => { window.prompt ? null : null; b.textContent = "Copy failed"; }); return; }
