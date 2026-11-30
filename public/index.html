@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
+<meta name="app-version" content="202611302353">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -300,6 +301,12 @@ table.t tbody tr:hover td{background:#eef4ff}
 .conf-low{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
 .demostep{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:12px;background:#fff;text-decoration:none;color:inherit}
 .demostep:hover{border-color:var(--primary);background:#f8fbff}
+.vgrid{display:grid;grid-template-columns:1.3fr .8fr 1.1fr 1.3fr;gap:10px}
+.vehicle-preview{display:flex;gap:8px;align-items:center;background:var(--primary-soft);border:1px solid hsl(214 80% 85%);border-radius:10px;padding:9px 12px;font-size:14px}
+.form-error{color:var(--bad);font-weight:600;font-size:13px;min-height:0}
+.form-error:empty{display:none}
+@media (max-width:700px){.vgrid{grid-template-columns:1fr 1fr}}
+.updbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;background:#0f1f3d;color:#fff;padding:12px 14px 12px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100vw - 32px);font-size:14px}
 .orderlist{border:1px dashed #94a3b8;border-radius:10px;padding:10px 12px;background:#fcfdff;display:flex;flex-direction:column;gap:6px}
 @media (max-width:1200px){.ws2{grid-template-columns:1fr}.chat{height:auto;min-height:0;position:static}.chat-log{min-height:320px;max-height:70vh}.chat-foot{position:sticky;bottom:0}}
 @media (max-width:900px){
@@ -784,28 +791,155 @@ function vInvoices(){
     ${rows.map(([t, f]) => { const j = findJob(t) || { vehicle: "" }; return `<tr class="click" data-href="#/jobs/${encodeURIComponent(t)}?tab=invoice"><td class="mono">${esc(f.invoice.number)}</td><td class="mono">${esc(t)}</td><td>${esc(j.vehicle)}</td><td>${day(f.invoice.issuedAt)}</td><td class="num">${money(f.invoice.total)}</td><td>${f.stage === "paid" ? badge("Paid") : paidSoFar(f) > 0 ? badge("Partially Paid") : badge("Unpaid")}</td></tr>`; }).join("")}
   </tbody></table></div></div>`;
 }
+/* ── New job form: dropdowns for type, year, make, model, and service ── */
+const VEHICLE_DATA = {
+  "Motorcycle": {
+    "Harley-Davidson": ["Street Bob", "Fat Boy", "Sportster 883", "Iron 883", "Road King", "Street Glide", "Road Glide", "Softail Standard", "Low Rider S", "Pan America 1250"],
+    "Honda": ["CBR600RR", "CBR1000RR", "Rebel 500", "Grom", "Africa Twin", "Gold Wing", "CB500X", "Shadow 750", "CRF300L", "Navi"],
+    "Yamaha": ["YZF-R6", "YZF-R1", "MT-07", "MT-09", "YZF-R3", "Tenere 700", "Bolt", "V Star 650", "XSR900", "TW200"],
+    "Kawasaki": ["Ninja 300", "Ninja 400", "Ninja 650", "Ninja ZX-6R", "Z900", "KLR 650", "Vulcan S", "Versys 650", "Concours 14"],
+    "Suzuki": ["GSX-R600", "GSX-R750", "GSX-R1000", "SV650", "V-Strom 650", "V-Strom 1050", "Hayabusa", "DR650", "Boulevard M109R", "DR-Z400S"],
+    "BMW": ["R 1250 GS", "S 1000 RR", "F 850 GS", "R nineT", "G 310 R", "K 1600 GT"],
+    "Ducati": ["Monster 937", "Panigale V4", "Scrambler Icon", "Multistrada V4", "Diavel"],
+    "KTM": ["690 Duke", "390 Duke", "1290 Super Duke R", "890 Adventure"],
+    "Triumph": ["Bonneville T120", "Street Triple", "Tiger 900", "Speed Twin", "Rocket 3"],
+    "Indian": ["Scout", "Chief", "Chieftain", "FTR 1200", "Springfield"],
+    "Royal Enfield": ["Classic 350", "Interceptor 650", "Himalayan"],
+    "Aprilia": ["RS 660", "Tuono V4", "RSV4"]
+  },
+  "Dirt bike": {
+    "Honda": ["CRF250R", "CRF450R", "CRF250F", "CRF110F"],
+    "Yamaha": ["YZ250F", "YZ450F", "YZ125", "TT-R125"],
+    "Kawasaki": ["KX250", "KX450", "KLX300", "KLX110"],
+    "KTM": ["250 SX-F", "450 SX-F", "300 XC-W", "350 EXC-F"],
+    "Husqvarna": ["FC 450", "TE 300", "FE 501"],
+    "Suzuki": ["RM-Z250", "RM-Z450", "DR-Z125L"],
+    "GasGas": ["MC 250F", "EX 350F"],
+    "Beta": ["300 RR", "430 RR"]
+  },
+  "ATV": {
+    "Polaris": ["Sportsman 570", "Sportsman 850", "Sportsman XP 1000", "Scrambler XP 1000"],
+    "Honda": ["FourTrax Rancher", "Foreman", "Rubicon", "TRX450R"],
+    "Yamaha": ["Grizzly 700", "Kodiak 700", "Raptor 700R", "YFZ450R"],
+    "Can-Am": ["Outlander 650", "Outlander 1000R", "Renegade 1000R"],
+    "Kawasaki": ["Brute Force 750", "KFX 450R"],
+    "Suzuki": ["KingQuad 750", "KingQuad 500"],
+    "Arctic Cat": ["Alterra 600", "Alterra 700"],
+    "CFMOTO": ["CFORCE 600", "CFORCE 800"]
+  },
+  "UTV / side-by-side": {
+    "Polaris": ["RZR XP 1000", "RZR Pro R", "RZR Turbo R", "Ranger XP 1000", "General XP 1000"],
+    "Can-Am": ["Maverick X3", "Maverick Sport", "Defender HD10", "Commander 1000R"],
+    "Honda": ["Pioneer 1000", "Pioneer 700", "Talon 1000R"],
+    "Yamaha": ["Wolverine RMAX4", "YXZ1000R", "Viking"],
+    "Kawasaki": ["Teryx KRX 1000", "Mule Pro-FXT"],
+    "Textron / Arctic Cat": ["Wildcat XX", "Havoc"],
+    "CFMOTO": ["ZFORCE 950", "UFORCE 1000"]
+  },
+  "Scooter / moped": {
+    "Vespa": ["Primavera 150", "GTS 300", "Sprint 150"],
+    "Honda": ["Ruckus", "PCX150", "Metropolitan", "ADV160"],
+    "Yamaha": ["Zuma 125", "Vino 50", "XMAX"],
+    "Kymco": ["Like 150", "Agility 125"],
+    "Genuine": ["Buddy 125", "Buddy 170i"]
+  },
+  "Snowmobile": {
+    "Polaris": ["RMK", "Indy", "Switchback"],
+    "Ski-Doo": ["Summit", "MXZ", "Renegade", "Expedition"],
+    "Arctic Cat": ["Riot", "ZR", "M 8000"],
+    "Yamaha": ["Sidewinder", "Transporter"]
+  },
+  "Personal watercraft": {
+    "Sea-Doo": ["Spark", "GTX", "RXP-X", "GTI SE"],
+    "Yamaha": ["WaveRunner VX", "WaveRunner FX", "SuperJet"],
+    "Kawasaki": ["Jet Ski STX 160", "Jet Ski Ultra 310"]
+  }
+};
+const SERVICE_TYPES = {
+  "Diagnose a problem": ["Won't start", "Hard to start when hot", "Runs rough or misfires", "Stalls at idle", "Warning light on the dash", "Loses power under load"],
+  "Brakes": ["Squeals when braking", "Soft or spongy lever", "Grinding noise", "Pulls to one side", "ABS light is on"],
+  "Tires & wheels": ["Tire worn to the wear bars", "Flat or slow leak", "Wobble at speed", "Wants new tires front and rear"],
+  "Oil change / scheduled service": ["Due for an oil change", "Annual service", "Valve adjustment due", "Coolant flush due"],
+  "Chain, sprockets & drivetrain": ["Chain slapping or stretched", "Sprocket teeth are hooked", "Clunk when shifting"],
+  "Belt / CVT clutch": ["Burning belt smell", "Slow pulling up hills", "Belt squeal", "Jerky engagement from a stop"],
+  "Electrical & battery": ["Battery dies overnight", "Headlight dim at idle", "Keeps blowing fuses", "Gauges went dead"],
+  "Suspension & steering": ["Rear shock leaking oil", "Front end shimmy", "Bottoms out", "Fork seals leaking"],
+  "Engine & cooling": ["Overheating", "Leaking oil", "Ticking or knocking noise", "Smoke from the exhaust"],
+  "Other": []
+};
+const NEW_EXAMPLES = [
+  { type: "Dirt bike", year: 2019, make: "Yamaha", model: "YZ250F", service: "Diagnose a problem", text: "Hard to start when hot, bogs when I crack the throttle off idle." },
+  { type: "Motorcycle", year: 2021, make: "Honda", model: "Grom", service: "Brakes", text: "Grinding noise from the front when braking, worse in the rain." },
+  { type: "UTV / side-by-side", year: 2018, make: "Polaris", model: "RZR XP 1000", service: "Belt / CVT clutch", text: "Burning belt smell and it feels slow pulling up hills." },
+  { type: "Motorcycle", year: 2015, make: "Kawasaki", model: "Ninja 300", service: "Electrical & battery", text: "Battery keeps dying overnight, headlight is dim at idle." }
+];
 function vNew(){
-  const ex = [
-    ["2019 Yamaha YZ250F", "Hard to start when hot, bogs when I crack the throttle off idle."],
-    ["2021 Honda Grom", "Grinding noise from the front when braking, worse in the rain."],
-    ["2018 Polaris RZR XP 1000", "Burning belt smell and it feels slow pulling up hills."],
-    ["2015 Kawasaki Ninja 300", "Battery keeps dying overnight, headlight is dim at idle."]
-  ];
+  const yNow = new Date().getFullYear() + 1, years = [];
+  for (let y = yNow; y >= 1970; y--) years.push(y);
+  const opt = (v, label) => `<option value="${esc(v)}">${esc(label ?? v)}</option>`;
   return `
   <div class="grid two">
-    <form class="card" id="newForm"><div class="card-h"><h2>New work order</h2><span class="sub">Sandbox · saved in this browser only</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:14px">
-      <label class="f">Vehicle (year, make, model)<input class="in" name="vehicle" maxlength="80" minlength="3" required placeholder="e.g. 2019 Yamaha YZ250F"></label>
-      <label class="f">Suspected issue, in the customer's words<textarea class="in" name="symptoms" maxlength="500" minlength="5" required placeholder="What's it doing? When does it happen? Anything already tried?"></textarea></label>
-      <div><div class="muted" style="font-size:12px;margin-bottom:6px">Or try an example:</div><div class="examples">${ex.map(([v, s]) => `<button type="button" class="chipbtn" data-ex-v="${esc(v)}" data-ex-s="${esc(s)}">${esc(v)}</button>`).join("")}</div></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><a class="btn" href="#/jobs">Cancel</a><button class="btn primary" type="submit">${icon("agent")}Create &amp; ask the agent</button></div>
+    <form class="card" id="newForm" novalidate><div class="card-h"><h2>New work order</h2><span class="sub">Sandbox · saved in this browser only</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+      <div class="subhead">Vehicle</div>
+      <div class="vgrid">
+        <label class="f">Type<select class="in" name="vtype" required>${Object.keys(VEHICLE_DATA).map(k => opt(k)).join("")}</select></label>
+        <label class="f">Year<select class="in" name="year" required><option value="">Year…</option>${years.map(y => opt(y)).join("")}</select></label>
+        <label class="f">Make<select class="in" name="make" required></select></label>
+        <label class="f">Model<input class="in" name="model" list="modelList" maxlength="40" required placeholder="Pick or type" autocomplete="off"><datalist id="modelList"></datalist></label>
+      </div>
+      <label class="f" style="max-width:260px">Odometer / hours <span class="muted small" style="font-weight:400">(optional)</span><input class="in" name="odo" maxlength="20" placeholder="e.g. 12,400 mi or 310 h"></label>
+      <div class="vehicle-preview" id="vPreview"></div>
+      <div class="subhead">What's it in for?</div>
+      <label class="f">Service<select class="in" name="service">${Object.keys(SERVICE_TYPES).map(k => opt(k)).join("")}</select></label>
+      <div class="examples" id="symChips"></div>
+      <label class="f">Suspected issue, in the customer's words<textarea class="in" name="symptoms" maxlength="500" required placeholder="Tap the common problems above, or type what the customer says. When does it happen? Anything already tried?"></textarea></label>
+      <div class="form-error" id="newErr" role="alert"></div>
+      <div><div class="muted" style="font-size:12px;margin-bottom:6px">Or fill everything in from an example:</div><div class="examples">${NEW_EXAMPLES.map((x, i) => `<button type="button" class="chipbtn" data-ex="${i}">${x.year} ${esc(x.make)} ${esc(x.model)}</button>`).join("")}</div></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><a class="btn" href="#/jobs">Cancel</a><button class="btn primary lg" type="submit">${icon("agent")}Create &amp; ask the agent</button></div>
     </div></form>
     <div class="card"><div class="card-h"><h2>What happens next</h2></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
-      <div class="step"><b><span class="n">1</span>The agent diagnoses</b><p>Likely causes with confidence, parts from the catalog, the right technician and a price. It fills in the estimate.</p></div>
-      <div class="step"><b><span class="n">2</span>You refine it</b><p>Tell the agent what the tech found, or edit parts, quantities, hours and technician yourself. Totals re-price on the server.</p></div>
-      <div class="step"><b><span class="n">3</span>Customer approves or declines</b><p>Send the estimate, then answer as the customer in the simulated portal.</p></div>
-      <div class="step"><b><span class="n">4</span>Repair, invoice, payment</b><p>Start and complete the work, issue the invoice, print it, and record a simulated payment.</p></div>
+      <div class="step"><b><span class="n">1</span>The agent diagnoses</b><p>Likely causes with confidence, parts from the shop's shelf, the right technician and a price. Parts the shop doesn't stock are looked up online.</p></div>
+      <div class="step"><b><span class="n">2</span>You refine it</b><p>Tell the agent what the tech found, or edit parts, fees, hours and technician yourself. Totals re-price on the server.</p></div>
+      <div class="step"><b><span class="n">3</span>Customer approves or declines</b><p>Send the estimate by text or the customer portal.</p></div>
+      <div class="step"><b><span class="n">4</span>Repair, invoice, payment</b><p>Track parts and time, mark it complete, invoice it, and record the deposit and payments.</p></div>
     </div></div>
   </div>`;
+}
+function wireNewForm(nf){
+  const fillMakes = keep => { const makes = Object.keys(VEHICLE_DATA[nf.elements.vtype.value] || {}); nf.elements.make.innerHTML = `<option value="">Make…</option>` + makes.map(m => `<option>${esc(m)}</option>`).join("") + `<option value="__other">Other make…</option>`; if (keep && makes.includes(keep)) nf.elements.make.value = keep; };
+  const fillModels = () => { const list = ((VEHICLE_DATA[nf.elements.vtype.value] || {})[nf.elements.make.value]) || []; $("modelList").innerHTML = list.map(m => `<option value="${esc(m)}">`).join(""); };
+  const fillChips = () => { const list = SERVICE_TYPES[nf.elements.service.value] || []; $("symChips").innerHTML = list.map(s => `<button type="button" class="chipbtn" data-sym="${esc(s)}">+ ${esc(s)}</button>`).join(""); };
+  const makeName = () => nf.elements.make.value === "__other" ? (nf.dataset.otherMake || "") : nf.elements.make.value;
+  const preview = () => { const v = [nf.elements.year.value, makeName(), nf.elements.model.value.trim()].filter(Boolean).join(" "); $("vPreview").innerHTML = v ? `${icon("vehicles")}<b>${esc(v)}</b>${nf.elements.odo.value.trim() ? `<span class="muted"> · ${esc(nf.elements.odo.value.trim())}</span>` : ""}` : `<span class="muted">Pick the year, make and model.</span>`; };
+  fillMakes(); fillModels(); fillChips(); preview();
+  nf.elements.vtype.addEventListener("change", () => { fillMakes(); fillModels(); preview(); });
+  nf.elements.make.addEventListener("change", () => {
+    if (nf.elements.make.value === "__other"){ const m = (window.prompt ? null : null); nf.dataset.otherMake = ""; nf.elements.model.placeholder = "Type make and model, e.g. Ural Gear Up"; }
+    else nf.elements.model.placeholder = "Pick or type";
+    nf.elements.model.value = ""; fillModels(); preview();
+  });
+  nf.elements.service.addEventListener("change", fillChips);
+  ["year", "model", "odo"].forEach(n => nf.elements[n].addEventListener("input", preview));
+  nf.elements.year.addEventListener("change", preview);
+  nf.addEventListener("click", e => {
+    const s = e.target.closest("[data-sym]");
+    if (s){ const cur = nf.elements.symptoms.value.trim(); const add = s.dataset.sym; if (!cur.toLowerCase().includes(add.toLowerCase())) nf.elements.symptoms.value = cur ? cur.replace(/[.\s]*$/, "") + ". " + add + "." : add + "."; nf.elements.symptoms.focus(); return; }
+    const b = e.target.closest("[data-ex]");
+    if (b){ const x = NEW_EXAMPLES[Number(b.dataset.ex)]; nf.elements.vtype.value = x.type; fillMakes(x.make); nf.elements.year.value = String(x.year); fillModels(); nf.elements.model.value = x.model; nf.elements.service.value = x.service; fillChips(); nf.elements.symptoms.value = x.text; nf.elements.odo.value = ""; preview(); $("newErr").textContent = ""; }
+  });
+}
+/** Reads the form; returns { vehicle, symptoms } or an error message. */
+function readNewForm(nf){
+  const make = nf.elements.make.value === "__other" ? "" : nf.elements.make.value, model = nf.elements.model.value.trim(), year = nf.elements.year.value;
+  if (!year) return { error: "Pick the year.", field: nf.elements.year };
+  if (!make && nf.elements.make.value !== "__other") return { error: "Pick the make.", field: nf.elements.make };
+  if (!model) return { error: nf.elements.make.value === "__other" ? "Type the make and model." : "Pick or type the model.", field: nf.elements.model };
+  const text = nf.elements.symptoms.value.trim();
+  if (text.length < 5) return { error: "Describe the problem (tap a common problem or type it).", field: nf.elements.symptoms };
+  const vehicle = [year, make, model].filter(Boolean).join(" ").slice(0, 80);
+  const svc = nf.elements.service.value && nf.elements.service.value !== "Diagnose a problem" && nf.elements.service.value !== "Other" ? `${nf.elements.service.value}: ` : "";
+  const odo = nf.elements.odo.value.trim() ? ` Odometer/hours: ${nf.elements.odo.value.trim()}.` : "";
+  return { vehicle, symptoms: (svc + text + odo).slice(0, 500) };
 }
 
 /* ── Ticket ── */
@@ -881,6 +1015,15 @@ function pFees(t, f, ed){
   return h;
 }
 
+/** Search text for checking a generic shelf part online: "<vehicle> <part type>" (fluids and lubricants are universal, so skipped). */
+function fitCheckQuery(t, partId){
+  const p = (S.shop.inventory || []).find(x => x.id === partId), job = findJob(t);
+  if (!p || !job || /fluid|lubric|cleaner|chemical/i.test(p.category + " " + p.name)) return "";
+  if (/tire|tyre/i.test(p.category + " " + p.name)) return `${job.vehicle} ${/rear/i.test(p.name) ? "rear" : /front/i.test(p.name) ? "front" : ""} tire`.replace(/\s+/g, " ");
+  const BRANDS = /\b(EBC|Galfer|Motul|Castrol|K&N|DID|RK|NGK|Michelin|Pirelli|Dunlop|Race Tech|WD-40|Specialist|OEM|Honda|Yamaha|HH|Iridium|IX|X-Ring|GXW|Sportmax|Road 6|Angel GT2|Gold Valve)\b/gi;
+  const name = p.name.replace(/\(([^)]+)\)/g, " $1").replace(BRANDS, " ").replace(/\b[A-Z0-9]{2,}-[A-Z0-9-]+\b/g, " ").replace(/\b\d+\/\d+-\d+\b/g, " ").replace(/\s+/g, " ").trim();
+  return name ? `${job.vehicle} ${name}` : "";
+}
 function pEstimate(t, f){
   const inv = S.shop.inventory || [], mech = S.shop.mechanics || [], s = S.sessions["job:" + t] || S.saved["job:" + t];
   const ed = editable(f);
@@ -902,7 +1045,7 @@ function pEstimate(t, f){
   const sec = (n, color, title, extra, body) => `<section class="sec sec-${color}"><div class="sec-h"><span class="sec-n">${n}</span><span>${title}</span>${extra || ""}</div><div class="sec-b">${body}</div></section>`;
   const sourceBadge = f.source ? `<span class="badge s-blue">${icon("agent", 12)} from ${esc(f.source)}${f.edited ? " · edited" : ""}</span>` : f.edited ? `<span class="badge s-gray">entered by you</span>` : "";
   return `${top}
-    ${sec(1, "blue", "Parts from the shop's shelf", sourceBadge, `
+    ${sec(1, "blue", "Parts from the shop's shelf", sourceBadge + (ed && f.lines.parts.some(p => fitCheckQuery(t, p.part_id)) ? `<span class="grow"></span><button class="btn" data-act="fit-online" style="font-weight:600">${icon("search")}Find exact-fit prices online</button>` : ""), `
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No shop parts on this estimate.</td></tr>`}</tbody></table></div>
       ${ed ? `<div class="addrow"><label class="sr" for="addPart">Add a part</label><select class="in" id="addPart"><option value="">Add a part from the shop's shelf…</option>${avail.map(p => `<option value="${p.id}">${esc(p.name)} · ${money(p.unitCost)} · ${p.quantity} in stock</option>`).join("")}</select><label class="sr" for="addQty">Quantity</label><input class="in" id="addQty" type="number" min="1" max="50" value="1"><button class="btn" data-act="add-part">Add</button></div>` : ""}`)}
     ${sec(2, "amber", "Special-order parts · from online stores", `<span class="badge s-amber">web prices · check fit</span>`, pWebParts(t, f, ed))}
@@ -1469,6 +1612,7 @@ function onTicketClick(e){
     return go("invoice");
   }
   if (act === "web-find" && editable(f)){ findOnline(t); return; }
+  if (act === "fit-online" && editable(f)){ const qs = f.lines.parts.map(p => fitCheckQuery(t, p.part_id)).filter(Boolean); if (qs.length) findOnline(t, qs); return; }
   if (act === "custom-add" && editable(f)){ const name = ($("cName").value || "").trim(), pr = Number($("cPrice").value), url = ($("cUrl").value || "").trim(); if (!name || !(pr > 0)){ $("cName").focus(); return; } (f.lines.custom = f.lines.custom || []).push({ name: name.slice(0, 120), qty: 1, unit_price: Math.round(pr * 100) / 100, url: /^https:\/\//.test(url) ? url : "", store: "" }); f.edited = true; logEvent(t, "You", "Added special-order part " + name + " by hand at " + money(pr) + "."); paintPanel(t); reprice(t); return; }
   if (act === "confirm-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)]; if (c){ c.suggested = false; logEvent(t, "You", "Checked that " + c.name + " fits. Kept it at " + money(c.unit_price) + "."); persist(); paintPanel(t); paintHead(t); } return; }
   if (act === "add-opt" && editable(f)){ const g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (!o) return; f.lines.custom = f.lines.custom || []; const i = f.lines.custom.findIndex(c => c.query === g.query), lk = f.lookups && f.lookups.parts.find(p => p.search === g.query); const line = { name: o.name, qty: i >= 0 ? f.lines.custom[i].qty : (lk ? lk.qty : 1), unit_price: o.price, url: o.url, store: o.store, query: g.query, conf: o.conf, level: o.level, reasons: o.reasons, suggested: false }; if (i >= 0) f.lines.custom[i] = line; else f.lines.custom.push(line); f.edited = true; logEvent(t, "You", (i >= 0 ? "Switched to " : "Added ") + o.name + " from " + o.store + " at " + money(o.price) + " (" + o.conf + "% match)."); paintPanel(t); paintHead(t); reprice(t); return; }
@@ -1670,11 +1814,13 @@ function wire(){
   });
   const nf = $("newForm");
   if (nf){
-    nf.addEventListener("click", e => { const b = e.target.closest("[data-ex-v]"); if (b){ nf.vehicle.value = b.dataset.exV; nf.symptoms.value = b.dataset.exS; nf.symptoms.focus(); } });
+    wireNewForm(nf);
     nf.addEventListener("submit", async e => {
       e.preventDefault();
-      const vehicle = nf.vehicle.value.trim(), symptoms = nf.symptoms.value.trim();
-      if (vehicle.length < 3 || symptoms.length < 5){ nf.reportValidity(); return; }
+      const rf = readNewForm(nf);
+      if (rf.error){ $("newErr").textContent = rf.error; if (rf.field) rf.field.focus(); return; }
+      $("newErr").textContent = "";
+      const vehicle = rf.vehicle, symptoms = rf.symptoms;
       delete S.sessions["job:_new"];
       S.pendingJob = { ticket: "_new", vehicle, symptoms, status: "New (sandbox)", sandbox: true };
       location.hash = "#/jobs/_new";
@@ -1710,6 +1856,21 @@ function reconcileFlows(){
   for (const s of Object.values(S.saved)) if (s.estimateArgs && (s.estimateArgs.parts || []).some(p => !ids.has(Number(p.part_id)))) { s.estimateArgs = null; s.estimate = null; changed = true; }
   if (changed) persist();
 }
+
+/* ── Update check: an old open tab tells you when a newer version is live ── */
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || "";
+async function checkForUpdate(){
+  try {
+    const html = await fetch("/?v=" + Date.now(), { cache: "no-store" }).then(r => r.text());
+    const m = /<meta name="app-version" content="([^"]+)"/.exec(html);
+    if (m && APP_VERSION && m[1] !== APP_VERSION && !$("updBar")){
+      const bar = document.createElement("div"); bar.id = "updBar"; bar.className = "updbar";
+      bar.innerHTML = `${icon("info")}<span><b>A newer version of Shop-OS is available.</b> Reload to get the latest fixes (your demo data stays).</span><button class="btn primary" onclick="location.reload()">Reload now</button>`;
+      document.body.appendChild(bar);
+    }
+  } catch (e) {}
+}
+setInterval(checkForUpdate, 120000); setTimeout(checkForUpdate, 8000);
 
 /* ── Shell ── */
 fetch("/api/sms").then(r => r.json()).then(d => { S.smsReady = !!d.texting; refreshTicket(); }).catch(() => {});
