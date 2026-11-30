@@ -446,16 +446,16 @@ function logEvent(t, who, what){ const f = getFlow(t); f.history.push({ at: Date
 function jobStatus(j){ const f = S.flow[j.ticket]; return f && f.touched && (f.stage !== "draft" || f.lines.parts.length || f.lines.labor_hours > 0) ? STAGE_LABEL[f.stage] : j.status; }
 function setLines(f, args, source){
   const inv = (S.shop && S.shop.inventory) || [];
-  const keepCustom = (f.lines && f.lines.custom) || [];
+  const keepCustom = (f.lines && f.lines.custom) || [], keepFees = (f.lines && f.lines.fees) || [];
   f.lines = {
     labor_hours: Math.min(40, Math.max(0, Number(args.labor_hours) || 0)),
     mechanic_id: args.mechanic_id != null && args.mechanic_id !== "" ? Number(args.mechanic_id) : null,
     parts: (args.parts || []).map(p => ({ part_id: Number(p.part_id), qty: Math.min(50, Math.max(1, Math.round(Number(p.qty) || 1))) })).filter(p => inv.some(x => x.id === p.part_id))
   };
-  f.lines.custom = keepCustom;
+  f.lines.custom = keepCustom; f.lines.fees = keepFees;
   f.source = source; f.touched = true;
 }
-const hasLines = f => f.lines.parts.length > 0 || f.lines.labor_hours > 0 || (f.lines.custom || []).length > 0;
+const hasLines = f => f.lines.parts.length > 0 || f.lines.labor_hours > 0 || (f.lines.custom || []).length > 0 || (f.lines.fees || []).some(x => x.unit_price > 0);
 const editable = f => f.stage === "draft" || f.stage === "declined";
 async function reprice(t){
   const f = getFlow(t);
@@ -848,13 +848,36 @@ function paintPanel(t){
     <div class="panel" id="tBody">${tab === "customer" ? pCustomer(t, f) : tab === "invoice" ? pInvoice(t, f) : tab === "activity" ? pActivity(f) : pEstimate(t, f)}</div>`;
   if (tab === "estimate") paintTotals(t);
 }
+/* ── Fees & supplies (fluids, shop supplies, diagnostic fee, disposal…) ── */
+const FEE_PRESETS = () => [
+  { key: "supplies", label: "Shop supplies", name: "Shop supplies (rags, cleaners, hardware)", unit_price: 15 },
+  { key: "fluids", label: "Fluids / oil", name: "Fluids / oil", unit_price: 0 },
+  { key: "diag", label: "Diagnostic fee", name: "Diagnostic (1 h)", unit_price: Number(S.shop.settings.diagnosticRate) || 95 },
+  { key: "disposal", label: "Fluid & tire disposal", name: "Fluid / tire disposal", unit_price: 8 },
+  { key: "custom", label: "Other charge", name: "", unit_price: 0 }
+];
+function pFees(t, f, ed){
+  const fees = f.lines.fees || [];
+  let h = `<div class="subhead" style="margin-top:4px">Fees &amp; supplies</div>`;
+  if (fees.length) h += `<div class="tbl-wrap"><table class="t"><thead><tr><th>Charge</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Line</th><th></th></tr></thead><tbody>${fees.map((c, i) => `<tr>
+      <td>${ed ? `<label class="sr" for="fn${i}">Charge name</label><input id="fn${i}" class="in" maxlength="80" value="${esc(c.name)}" placeholder="What is it for?" data-fname="${i}">` : `<b>${esc(c.name)}</b>`}</td>
+      <td class="num">${ed ? `<label class="sr" for="fq${i}">Quantity</label><input id="fq${i}" class="in qty" type="number" min="1" max="50" step="1" value="${c.qty}" data-fqty="${i}">` : c.qty}</td>
+      <td class="num">${ed ? `<label class="sr" for="fp${i}">Price</label><input id="fp${i}" class="in qty" style="width:90px" type="number" min="0" step="0.01" value="${c.unit_price || ""}" placeholder="0.00" data-fprice="${i}">` : money(c.unit_price)}</td>
+      <td class="num"><b>${money((c.unit_price || 0) * c.qty)}</b></td>
+      <td style="width:34px">${ed ? `<button class="iconbtn" data-act="rm-fee" data-i="${i}" aria-label="Remove ${esc(c.name || "charge")}">${icon("x", 14)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  else if (!ed) h += `<div class="muted small">No fees or supplies on this estimate.</div>`;
+  if (ed) h += `<div style="display:flex;gap:6px;flex-wrap:wrap">${FEE_PRESETS().map(p => `<button class="chipbtn" data-act="fee-add" data-preset="${p.key}">+ ${esc(p.label)}${p.unit_price ? ` · ${money(p.unit_price)}` : ""}</button>`).join("")}</div>
+    <div class="muted small">Charges with no price aren't added to the total until you type one.</div>`;
+  return h;
+}
+
 function pEstimate(t, f){
   const inv = S.shop.inventory || [], mech = S.shop.mechanics || [], s = S.sessions["job:" + t] || S.saved["job:" + t];
   const ed = editable(f);
   let top = "";
   if (f.stage === "declined") top += `<div class="banner bad">${icon("x")}<span><b>Customer declined</b>${f.decline && f.decline.reason ? `: “${esc(f.decline.reason)}”` : ""}. Adjust the estimate (or ask the agent for a cheaper option) and send it again.</span></div>`;
   if (!ed) top += `<div class="banner">${icon("lock")}<span>This estimate was sent to the customer on ${f.sent ? when(f.sent.at) : ""} and is locked. ${f.stage === "sent" ? "Waiting for their answer." : ""}</span></div>`;
-  if (ed && s && s.estimateArgs && s.estimate && JSON.stringify({ ...normalizeArgs(s.estimateArgs), custom: 0 }) !== JSON.stringify({ ...f.lines, custom: 0 }))
+  if (ed && s && s.estimateArgs && s.estimate && JSON.stringify({ ...normalizeArgs(s.estimateArgs), custom: 0, fees: 0 }) !== JSON.stringify({ ...f.lines, custom: 0, fees: 0 }))
     top += `<div class="banner">${icon("agent")}<span>The agent's latest price is <b>${money(s.estimate.total)}</b>.</span><span class="grow"></span><button class="btn" data-act="load-agent">Load agent's price</button></div>`;
   if (ed && !hasLines(f)) top += `<div class="banner warn">${icon("info")}<span>No lines yet. Ask the agent to <b>diagnose and estimate</b> this job (on the right), or add parts and labor below.</span></div>`;
   const rows = f.lines.parts.map((p, i) => {
@@ -873,11 +896,12 @@ function pEstimate(t, f){
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">No shop parts on this estimate.</td></tr>`}</tbody></table></div>
       ${ed ? `<div class="addrow"><label class="sr" for="addPart">Add a part</label><select class="in" id="addPart"><option value="">Add a part from the shop's shelf…</option>${avail.map(p => `<option value="${p.id}">${esc(p.name)} · ${money(p.unitCost)} · ${p.quantity} in stock</option>`).join("")}</select><label class="sr" for="addQty">Quantity</label><input class="in" id="addQty" type="number" min="1" max="50" value="1"><button class="btn" data-act="add-part">Add</button></div>` : ""}`)}
     ${sec(2, "amber", "Special-order parts · from online stores", `<span class="badge s-amber">web prices · check fit</span>`, pWebParts(t, f, ed))}
-    ${sec(3, "teal", "Labor & note to the customer", "", `
+    ${sec(3, "teal", "Labor, fees & supplies, note", "", `
       <div class="labor">
         <label class="f">Hours<input class="in" id="laborH" type="number" min="0" max="40" step="0.25" value="${f.lines.labor_hours}" ${ed ? "" : "disabled"}></label>
         <label class="f">Technician<select class="in" id="laborM" ${ed ? "" : "disabled"}><option value="">Shop rate (${money(S.shop.settings.laborRate)}/h)</option>${mech.map(m => `<option value="${m.id}"${f.lines.mechanic_id === m.id ? " selected" : ""}>${esc(m.name)} · ${esc(m.specialty)} · ${money(m.laborRate)}/h</option>`).join("")}</select></label>
       </div>
+      ${pFees(t, f, ed)}
       <label class="f">Note to the customer <span class="muted small" style="font-weight:400">(shown on their approval screen and the invoice)</span><textarea class="in" id="custNote" maxlength="400" ${ed ? "" : "disabled"} placeholder="e.g. Sprockets are special order and not included. Recommend a 1-hour diagnostic first.">${esc(f.note)}</textarea></label>`)}
     ${sec(4, "green", "Estimate total", "", `
       <div class="totals" id="estTotals"></div>
@@ -891,6 +915,7 @@ function paintTotals(t){
   if (!hasLines(f) || !p){ el.innerHTML = `<div class="r muted"><span>Add parts or labor to see a total.</span><span></span></div>`; return; }
   el.innerHTML = `
     <div class="r"><span class="muted">Parts</span><span class="mono">${money(p.parts_total)}</span></div>
+    ${p.fees_total ? `<div class="r"><span class="muted">Fees & supplies</span><span class="mono">${money(p.fees_total)}</span></div>` : ""}
     <div class="r"><span class="muted">Labor · ${p.labor.hours} h × ${money(p.labor.rate)} (${esc(p.labor.mechanic)})</span><span class="mono">${money(p.labor.total)}</span></div>
     <div class="r"><span class="muted">Tax (${((p.tax_rate || 0) * 100).toFixed(1)}%)</span><span class="mono">${money(p.tax)}</span></div>
     <div class="r grand"><span>Estimate total</span><b>${money(p.total)}</b></div>
@@ -906,12 +931,16 @@ const partWordsOf = (query, vehicle) => { const v = new Set(words(vehicle)); ret
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /**
  * How sure are we that a store listing is the right part for this bike? 0-99 plus plain-English reasons.
- *  part name matches the search ........ up to 45
- *  mentions the make (e.g. Harley) ..... +10
- *  mentions the model (e.g. Street Bob)  +15
- *  listed years include the bike's year  +20   (listed years that EXCLUDE it cap the score at 15)
- *  store ranked it #1 / #2 / #3 ......... +10 / +7 / +4
+ *  part name matches the search ............ up to 45
+ *  mentions the make (e.g. Kawasaki) ........ +10
+ *  names this model (e.g. KLR, Street Bob) .. +20 (+5 if the engine size matches too)
+ *  listed years include the bike's year ..... +15 when the model matches (+5 otherwise)
+ *  store ranked it #1 / #2 / #3 .............. +10 / +7 / +4
+ * Safety caps: never "High" unless the listing names this model; names a DIFFERENT model of the same
+ * make (e.g. Kawasaki Brute Force for a KLR) -> Low; listed years that exclude the bike -> Low.
  */
+const modelName = m => m.length <= 3 || /\d/.test(m) ? m.toUpperCase() : cap(m);
+const FAMILY_WORDS = new Set(["twin", "cam", "evo", "evolution", "milwaukee", "eight", "m8", "big", "softail", "dyna", "touring", "sportster", "universal", "oem", "genuine", "factory", "stock", "replacement", "motorcycle", "motorcycles", "street", "dirt", "bike", "bikes", "atv", "utv", "for", "fits", "and", "models", "model"]);
 function confidenceOf(name, query, vehicle, rank){
   const key = partWordsOf(query, vehicle).filter(w => !STOPWORDS.has(w));
   const have = new Set(words(name).flatMap(w => [w, w.replace(/s$/, "")]));
@@ -919,18 +948,32 @@ function confidenceOf(name, query, vehicle, rank){
   if (!key.length || !hits || hits < Math.ceil(key.length / 2)) return { conf: 0, level: "none", reasons: [] };
   const reasons = [hits === key.length ? "part name matches" : "part name partly matches"];
   let c = Math.round(45 * hits / key.length);
-  const vw = words(vehicle).filter(w => !isYear(w)), year = Number(words(vehicle).find(isYear) || 0);
-  const make = vw[0], models = vw.slice(1).filter(w => w !== "davidson");
-  if (make && have.has(make)){ c += 10; reasons.push("says " + cap(make)); }
-  const mh = models.filter(m => have.has(m));
-  if (mh.length){ c += 15; reasons.push("mentions " + mh.map(cap).join(" ")); }
+  const all = words(vehicle), year = Number(all.find(isYear) || 0), vw = all.filter(w => !isYear(w));
+  const make = vw[0], rest = vw.slice(1).filter(w => w !== "davidson");
+  const nameWords = rest.filter(w => /[a-z]/.test(w)), numWords = rest.filter(w => /^\d+$/.test(w));
+  const lw = words(name);
+  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && x.startsWith(m)));
+  const makeHit = !!make && hasWord(make);
+  const modelHit = nameWords.filter(hasWord);
+  if (makeHit){ c += 10; reasons.push("says " + cap(make)); }
+  if (modelHit.length){ c += 20; reasons.push("names the " + modelHit.map(modelName).join(" ")); if (numWords.some(hasWord)) c += 5; }
+  let other = "";
+  if (makeHit && !modelHit.length){
+    const i = lw.findIndex(x => x === make || x.startsWith(make));
+    const next = lw.slice(i + 1).find(x => /[a-z]/.test(x) && x !== "davidson");
+    if (next && !FAMILY_WORDS.has(next) && !rest.includes(next)) other = next;
+  }
   const ranges = [...String(name).matchAll(/((?:19|20)\d\d)\s*[-–]\s*((?:19|20)\d\d)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  let wrongYears = false;
   if (year && ranges.length){
     const fit = ranges.find(([a, b]) => year >= a && year <= b);
-    if (fit){ c += 20; reasons.push(`listed for ${fit[0]}–${fit[1]} (includes ${year})`); }
-    else { c = Math.min(c, 15); reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
-  } else if (year && new RegExp("\\b" + year + "\\b").test(String(name))){ c += 20; reasons.push("says " + year); }
-  if (rank <= 2){ c += [10, 7, 4][rank]; reasons.push(`store's #${rank + 1} result for this bike`); }
+    if (fit){ c += modelHit.length || !other ? 15 : 5; reasons.push(`listed for ${fit[0]}–${fit[1]} (includes ${year})`); }
+    else { wrongYears = true; reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
+  } else if (year && new RegExp("\\b" + year + "\\b").test(String(name))){ c += 10; reasons.push("says " + year); }
+  if (rank <= 2){ c += [10, 7, 4][rank]; reasons.push(`store's #${rank + 1} result for this search`); }
+  if (other){ c = Math.min(c, 40); reasons.push(`names a different ${cap(make)} model (${cap(other)})`); }
+  if (wrongYears) c = Math.min(c, 15);
+  if (!modelHit.length && !wrongYears && !other){ c = Math.min(c, 64); reasons.push(`doesn't name the ${nameWords.map(modelName).join(" ") || "model"}: check fit`); }
   c = Math.max(1, Math.min(99, c));
   return { conf: c, level: c >= 70 ? "high" : c >= 45 ? "medium" : "low", reasons };
 }
@@ -972,6 +1015,7 @@ function pWebParts(t, f, ed){
   let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>. Shop-OS searches online parts stores for <b>that exact part on a ${esc(job.vehicle)}</b>, scores every listing, and fills in the best match. Check it fits, then click <b>✓ Fits</b>.</p>`;
   if (ed){
     h += `<div class="searchbar"><span class="muted">${icon("search")}</span><span class="vehicle-tag">${esc(job.vehicle)}</span><label class="sr" for="webQ">Part to look up</label><input id="webQ" placeholder="+ part name, e.g. oil filter, front brake pads, battery" autocomplete="off"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>Find price</button></div>`;
+    h += `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="linkQ">Product link</label><input class="in" id="linkQ" type="url" placeholder="…or paste a product link from any parts store" autocomplete="off"><button class="btn" data-act="link-add">${icon("ext")}Add from link</button></div>`;
     if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension, which isn't active in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
   }
   if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
@@ -991,11 +1035,12 @@ function pWebParts(t, f, ed){
     }).join("");
     h += `</div>`;
   }
-  if (ed) h += `<details class="small"><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
+  const pre = w.prefill || {};
+  if (ed) h += `<details class="small"${pre.url ? " open" : ""}><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
       <div class="addrow" style="grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr) auto;margin-top:8px">
-        <label class="sr" for="cName">Part name</label><input class="in" id="cName" maxlength="120" placeholder="Part name + part number">
+        <label class="sr" for="cName">Part name</label><input class="in" id="cName" maxlength="120" placeholder="Part name + part number" value="${esc(pre.name || "")}">
         <label class="sr" for="cPrice">Price</label><input class="in" id="cPrice" type="number" min="0" step="0.01" placeholder="Price">
-        <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)">
+        <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)" value="${esc(pre.url || "")}">
         <button class="btn" data-act="custom-add">Add</button></div></details>`;
   if (custom.length) h += `<div class="orderlist"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted small">a person buys these · nothing is ordered automatically</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
       ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
@@ -1022,7 +1067,7 @@ function findOnline(t, queries){
 window.addEventListener("message", e => {
   if (e.source !== window || !e.data || !e.data.ticket) return;
   const m = e.data, w = S.web[m.ticket];
-  if (!w || (m.requestId && w.requestId !== m.requestId)) return;
+  if (!w || (m.requestId && w.requestId !== m.requestId && w.linkReq !== m.requestId)) return;
   if (m.type === "SHOPOS_PROGRESS"){ w.status = m.text; refreshTicket(); }
   if (m.type === "SHOPOS_RESULTS"){
     w.running = false;
@@ -1032,6 +1077,22 @@ window.addEventListener("message", e => {
     const groups = partGroups(m.ticket).filter(g => qs.has(g.query));
     const filled = autoFill(m.ticket), sure = groups.filter(g => g.options[0] && g.options[0].conf >= 45).length;
     w.status = `Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
+    if (m.closedTabs) w.status += ` Closed ${m.closedTabs} store tab${m.closedTabs === 1 ? "" : "s"}.`;
+    persist(); refreshTicket();
+  }
+  if (m.type === "SHOPOS_PRODUCT" && w.linkReq === m.requestId){
+    w.running = false; w.linkReq = null;
+    const p = m.product || {}, f = getFlow(m.ticket);
+    if (!m.error && p.price > 0 && p.name && editable(f)){
+      (f.lines.custom = f.lines.custom || []).push({ name: p.name, qty: 1, unit_price: p.price, url: m.url, store: p.site || "", query: "link:" + m.url, suggested: false, fromLink: true });
+      f.edited = true; w.prefill = null;
+      w.status = `Added ${p.name} at ${money(p.price)} from ${p.site || "the link"}. Closed the tab.`;
+      logEvent(m.ticket, "You", `Added ${p.name} at ${money(p.price)} from a pasted link (${p.site || m.url}).`);
+      reprice(m.ticket);
+    } else {
+      w.prefill = { url: m.url, name: p.name || "" };
+      w.status = m.error || (p.blocked ? "That store showed a robot check, so the price couldn't be read." : "Couldn't find a price on that page.") + " The link is filled in below: type the name and price and click Add.";
+    }
     persist(); refreshTicket();
   }
 });
@@ -1045,7 +1106,7 @@ const smsShort = (name, max = 40) => { const n = String(name || "").replace(/\s+
 const smsBubble = text => `<div class="sms-bubble">${esc(text).replace(/\n/g, "<br>")}</div>`;
 function smsPreviewText(t, f){
   const job = findJob(t) || { vehicle: "your vehicle" }, L = f.sent.lines;
-  const rows = L.parts.slice(0, 6).map(p => `- ${smsShort(p.name)}${p.qty > 1 ? " x" + p.qty : ""}: ${money(p.total)}${p.custom ? " (special order)" : ""}`);
+  const rows = L.parts.slice(0, 6).map(p => `- ${smsShort(p.name)}${p.qty > 1 ? " x" + p.qty : ""}: ${money(p.total)}${p.custom ? " (special order)" : p.fee ? " (fee)" : ""}`);
   if (L.parts.length > 6) rows.push(`- +${L.parts.length - 6} more parts`);
   if (L.labor && L.labor.total > 0) rows.push(`- Labor ${L.labor.hours} h: ${money(L.labor.total)}`);
   return [`${S.shop.settings.shopName || "Shop-OS"}: estimate for your ${job.vehicle} (${t})`, ...rows, `Tax ${money(L.tax)} | TOTAL ${money(L.total)}`, f.sent.note ? `Note: ${String(f.sent.note).slice(0, 120)}` : null, "Reply YES to approve or NO to decline. Reply STOP to opt out. (Class demo, no charge.)"].filter(Boolean).join("\n");
@@ -1111,7 +1172,7 @@ function pollSms(t){
 
 function snapshotLines(f){
   const p = f.priced;
-  return { parts: p.parts.map(x => ({ name: x.name, qty: x.qty, unit: x.unit_cost, total: x.line_total, custom: !!x.custom, url: x.url || "" })), labor: { ...p.labor }, parts_total: p.parts_total, subtotal: p.subtotal, tax: p.tax, tax_rate: p.tax_rate, total: p.total };
+  return { parts: p.parts.map(x => ({ name: x.name, qty: x.qty, unit: x.unit_cost, total: x.line_total, custom: !!x.custom, fee: !!x.fee, url: x.url || "" })), labor: { ...p.labor }, parts_total: p.parts_total, subtotal: p.subtotal, tax: p.tax, tax_rate: p.tax_rate, total: p.total };
 }
 function pCustomer(t, f){
   const job = findJob(t);
@@ -1124,7 +1185,7 @@ function pCustomer(t, f){
     <div class="box">
       <div class="shop"><span class="mark">${icon("wrench", 14)}</span>${esc(S.shop.settings.shopName || "Shop OS Demo")}</div>
       <div><div style="font-weight:600">Estimate for your ${esc(job.vehicle)}</div><div class="muted small">Ticket ${esc(t)} · sent ${when(e.at)}</div></div>
-      ${e.lines.parts.map(p => `<div class="line"><span>${esc(p.name)} × ${p.qty}${p.custom ? ' <span class="muted">(special order)</span>' : ""}</span><span>${money(p.total)}</span></div>`).join("")}
+      ${e.lines.parts.map(p => `<div class="line"><span>${esc(p.name)} × ${p.qty}${p.custom ? ' <span class="muted">(special order)</span>' : p.fee ? ' <span class="muted">(fee)</span>' : ""}</span><span>${money(p.total)}</span></div>`).join("")}
       <div class="line"><span>Labor · ${e.lines.labor.hours} h</span><span>${money(e.lines.labor.total)}</span></div>
       <div class="line muted"><span>Tax</span><span>${money(e.lines.tax)}</span></div>
       <div class="tot"><span style="font-weight:600">Total</span><b>${money(e.lines.total)}</b></div>
@@ -1156,7 +1217,7 @@ function pInvoice(t, f){
       <div><b>Technician</b>${esc(L.labor.mechanic)}<br><span class="muted small">Approved by customer ${f.approvedAt ? day(f.approvedAt) : ""}</span></div>
     </div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Amount</th></tr></thead><tbody>
-      ${L.parts.map(p => `<tr><td>${esc(p.name)}${p.custom ? ' <span class="badge s-amber">special order</span>' : ""}</td><td class="num">${p.qty}</td><td class="num">${money(p.unit)}</td><td class="num">${money(p.total)}</td></tr>`).join("")}
+      ${L.parts.map(p => `<tr><td>${esc(p.name)}${p.custom ? ' <span class="badge s-amber">special order</span>' : p.fee ? ' <span class="badge s-gray">fee</span>' : ""}</td><td class="num">${p.qty}</td><td class="num">${money(p.unit)}</td><td class="num">${money(p.total)}</td></tr>`).join("")}
       <tr><td>Labor (${esc(L.labor.mechanic)})</td><td class="num">${L.labor.hours} h</td><td class="num">${money(L.labor.rate)}</td><td class="num">${money(L.labor.total)}</td></tr>
     </tbody></table></div>
     <div class="totals" style="max-width:320px;margin-left:auto;width:100%">
@@ -1245,6 +1306,9 @@ function onTicketClick(e){
   if (act === "confirm-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)]; if (c){ c.suggested = false; logEvent(t, "You", "Checked that " + c.name + " fits. Kept it at " + money(c.unit_price) + "."); persist(); paintPanel(t); paintHead(t); } return; }
   if (act === "add-opt" && editable(f)){ const g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (!o) return; f.lines.custom = f.lines.custom || []; const i = f.lines.custom.findIndex(c => c.query === g.query), lk = f.lookups && f.lookups.parts.find(p => p.search === g.query); const line = { name: o.name, qty: i >= 0 ? f.lines.custom[i].qty : (lk ? lk.qty : 1), unit_price: o.price, url: o.url, store: o.store, query: g.query, conf: o.conf, level: o.level, reasons: o.reasons, suggested: false }; if (i >= 0) f.lines.custom[i] = line; else f.lines.custom.push(line); f.edited = true; logEvent(t, "You", (i >= 0 ? "Switched to " : "Added ") + o.name + " from " + o.store + " at " + money(o.price) + " (" + o.conf + "% match)."); paintPanel(t); paintHead(t); reprice(t); return; }
   if (act === "swap-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)], g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (c && o){ Object.assign(c, { name: o.name, unit_price: o.price, url: o.url, store: o.store, suggested: false }); f.edited = true; logEvent(t, "You", "Picked " + o.name + " from " + o.store + " at " + money(o.price) + " instead."); paintPanel(t); reprice(t); } return; }
+  if (act === "link-add" && editable(f)){ const url = (($("linkQ") || {}).value || "").trim(); if (!/^https:\/\/\S+\.\S+/.test(url)){ S.web[t] = { ...(S.web[t] || {}), status: "Paste a full product link that starts with https://" }; return refreshTicket(); } if (!extReady()){ S.web[t] = { ...(S.web[t] || {}), prefill: { url }, status: "The Parts Finder extension isn't active, so the link can't be read. It's filled in below: type the name and price." }; return refreshTicket(); } const requestId = Math.random().toString(36).slice(2); S.web[t] = { ...(S.web[t] || {}), running: true, linkReq: requestId, status: "Reading the product page in a background tab…" }; window.postMessage({ type: "SHOPOS_LINK", ticket: t, url, requestId }, location.origin); setTimeout(() => { const w = S.web[t]; if (w && w.linkReq === requestId){ w.running = false; w.linkReq = null; w.prefill = { url }; w.status = "The page took too long to read. The link is filled in below: type the name and price."; refreshTicket(); } }, 45000); return refreshTicket(); }
+  if (act === "fee-add" && editable(f)){ const p = FEE_PRESETS().find(x => x.key === b.dataset.preset); if (!p) return; (f.lines.fees = f.lines.fees || []).push({ name: p.name, qty: 1, unit_price: p.unit_price }); f.edited = true; f.touched = true; logEvent(t, "You", "Added a charge: " + (p.name || "other") + (p.unit_price ? " " + money(p.unit_price) : "") + "."); paintPanel(t); reprice(t); const i = f.lines.fees.length - 1; const el = $(p.unit_price ? "fn" + i : (p.name ? "fp" + i : "fn" + i)); if (el) el.focus(); return; }
+  if (act === "rm-fee" && editable(f)){ const c = (f.lines.fees || []).splice(Number(b.dataset.i), 1)[0]; f.edited = true; if (c) logEvent(t, "You", "Removed charge " + (c.name || "") + "."); paintPanel(t); reprice(t); return; }
   if (act === "rm-custom" && editable(f)){ const c = (f.lines.custom || []).splice(Number(b.dataset.i), 1)[0]; f.edited = true; if (c) logEvent(t, "You", "Removed special-order part " + c.name + "."); paintPanel(t); reprice(t); return; }
   if (act === "order-copy"){ const txt = orderListText(t, f); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy order list"; }, 1500); }).catch(() => { window.prompt ? null : null; b.textContent = "Copy failed"; }); return; }
   if (act === "sms-send" && f.stage === "sent"){ sendSms(t, b); return; }
@@ -1258,6 +1322,9 @@ function onTicketInput(e){
   if (el.dataset.qty != null){ const i = Number(el.dataset.qty); const v = Math.min(50, Math.max(1, Math.round(Number(el.value) || 1))); if (f.lines.parts[i]) { f.lines.parts[i].qty = v; f.edited = true; f.touched = true; repriceSoon(t); } }
   else if (el.id === "laborH"){ f.lines.labor_hours = Math.min(40, Math.max(0, Number(el.value) || 0)); f.edited = true; f.touched = true; repriceSoon(t); }
   else if (el.id === "laborM"){ f.lines.mechanic_id = el.value ? Number(el.value) : null; f.edited = true; f.touched = true; repriceSoon(t); }
+  else if (el.dataset.fname != null){ const c = (f.lines.fees || [])[Number(el.dataset.fname)]; if (c){ c.name = el.value.slice(0, 80); f.edited = true; f.touched = true; repriceSoon(t); } }
+  else if (el.dataset.fqty != null){ const c = (f.lines.fees || [])[Number(el.dataset.fqty)]; if (c){ c.qty = Math.min(50, Math.max(1, Math.round(Number(el.value) || 1))); f.edited = true; f.touched = true; repriceSoon(t); } }
+  else if (el.dataset.fprice != null){ const c = (f.lines.fees || [])[Number(el.dataset.fprice)]; if (c){ c.unit_price = Math.min(5000, Math.max(0, Math.round((Number(el.value) || 0) * 100) / 100)); f.edited = true; f.touched = true; repriceSoon(t); } }
   else if (el.dataset.cqty != null){ const c = (f.lines.custom || [])[Number(el.dataset.cqty)]; if (c){ c.qty = Math.min(50, Math.max(1, Math.round(Number(el.value) || 1))); f.edited = true; f.touched = true; repriceSoon(t); } }
   else if (el.id === "custNote"){ f.note = el.value.slice(0, 400); f.touched = true; persist(); }
 }
@@ -1484,7 +1551,8 @@ $("howBtn").addEventListener("click", () => how.showModal());
 how.addEventListener("click", e => { if (e.target === how || e.target.closest("[data-close]")) how.close(); });
 $("view").addEventListener("click", onTicketClick);
 $("view").addEventListener("input", onTicketInput);
-$("view").addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "webQ"){ e.preventDefault(); const t = parse().arg; if (t && t !== "_new") findOnline(t); } });
+$("view").addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "linkQ"){ e.preventDefault(); const b = document.querySelector('[data-act="link-add"]'); if (b) b.click(); return; }
+  if (e.key === "Enter" && e.target && e.target.id === "webQ"){ e.preventDefault(); const t = parse().arg; if (t && t !== "_new") findOnline(t); } });
 $("view").addEventListener("change", onTicketInput);
 window.addEventListener("hashchange", render);
 let seen = false;

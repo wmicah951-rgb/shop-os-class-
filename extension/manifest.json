@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Shop-OS Parts Finder",
-  "version": "1.1.1",
-  "description": "For the Shop-OS receptionist: looks up special-order parts at online stores in background tabs, grouped per job. Never buys anything.",
+  "version": "1.2.0",
+  "description": "For the Shop-OS receptionist: looks up special-order parts at online stores in background tabs (closed when done) and reads pasted product links. Never buys anything.",
   "permissions": [
     "tabs",
     "tabGroups",
@@ -14,7 +14,20 @@
     "https://www.rockymountainatvmc.com/*",
     "https://www.ebay.com/*",
     "https://www.partzilla.com/*",
-    "https://www.amazon.com/*"
+    "https://www.amazon.com/*",
+    "https://www.denniskirk.com/*",
+    "https://www.bikebandit.com/*",
+    "https://www.jpcycles.com/*",
+    "https://www.cyclegear.com/*",
+    "https://www.motosport.com/*",
+    "https://www.fortnine.ca/*",
+    "https://www.babbittsonline.com/*",
+    "https://www.partsgeek.com/*",
+    "https://www.boats.net/*",
+    "https://www.harley-davidson.com/*",
+    "https://www.bikemaster.com/*",
+    "https://www.motorcyclesuperstore.com/*",
+    "https://www.chaparral-racing.com/*"
   ],
   "background": {
     "service_worker": "background.js"

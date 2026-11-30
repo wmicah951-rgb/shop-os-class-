@@ -119,3 +119,16 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal(r.state.jobs[0].symptoms, "Oil change, customer says it's leaking.");
   console.log("vehicle text kept exactly:", r.state.jobs[0].vehicle);
 }
+
+// 11. Fees & supplies are priced on the server, taxed, and never accepted from the agent path
+{
+  const { price, cleanEstimateInput } = await import("../lib/tools.js");
+  const { SNAPSHOT } = await import("../lib/shopdata.js");
+  const inp = cleanEstimateInput({ labor_hours: 1, parts: [], fees: [{ name: "Shop supplies", qty: 1, unit_price: 15 }, { name: "Motul 20W-50 oil", qty: 4, unit_price: 12.5 }, { name: "bad", qty: 1, unit_price: -3 }] });
+  assert.equal(inp.fees.length, 2);
+  const t = price(SNAPSHOT, inp, { allowCustom: true }), a = price(SNAPSHOT, inp);
+  assert.equal(t.fees_total, 65); assert.equal(t.parts_total, 0); assert.equal(t.subtotal, 175); assert.equal(t.total, 189.88);
+  assert.equal(a.fees_total, 0, "agent path ignores fees");
+  assert.ok(t.parts.filter(p => p.fee).length === 2);
+  console.log("fees ok: subtotal", t.subtotal, "total", t.total);
+}

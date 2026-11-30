@@ -32,3 +32,13 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 RevZilla, Rocky Mountain ATV/MC and eBay Motors are on by default. Partzilla (OEM) and Amazon can be turned on in the popup; Amazon often shows robot checks.
 
 Store pages change their layout over time. If a store stops returning results, its tab still opens in the job's group so you can read the price yourself.
+
+## Add a part from a link
+
+Paste a product link into **…or paste a product link** and press Enter. The extension opens that page in a background tab, reads the name and price, adds the part, and closes the tab. If a store can't be read, the link is filled into **Add a special-order part by hand** so you only type the name and price.
+
+## Match scores
+
+Every listing gets **High / Medium / Low match** with the reasons on hover: the part name matches, it names the make and model, the years it's listed for include the bike's year, and how high the store ranked it. Only High or Medium matches are filled in. Listings for a different model of the same make, or for years that don't include the bike, are marked Low.
+
+Store tabs close by themselves once the prices are read. Only a tab that hit a robot check stays open so you can look.
