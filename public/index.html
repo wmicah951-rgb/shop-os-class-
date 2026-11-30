@@ -643,7 +643,7 @@ function agentToFlow(s, t, events){
     logEvent(t, "Agent", `Priced an option at ${money(c.result.total)} (not applied; use "Load agent's price" to apply it).`);
   }
   const lk = events.filter(e => e.type === "tool" && e.name === "request_parts_lookup" && e.result && e.result.queued).pop();
-  if (lk){ f.lookups = { vehicle: lk.result.vehicle, parts: lk.result.parts, at: Date.now() }; logEvent(t, "Agent", "Asked the Parts Finder to look up special-order parts online: " + lk.result.parts.map(p => p.name).join(", ") + "."); }
+  if (lk){ f.lookups = { vehicle: lk.result.vehicle, parts: lk.result.parts, at: Date.now() }; logEvent(t, "Agent", "Asked the Parts Finder to look up special-order parts online: " + lk.result.parts.map(p => p.name).join(", ") + "."); if (extReady() && editable(f)) setTimeout(() => findOnline(t, lk.result.parts.map(p => p.search)), 50); }
   const saved = events.find(e => e.type === "tool" && e.name === "save_draft_estimate" && e.result && e.result.saved);
   if (saved){
     if (editable(f)){
@@ -758,7 +758,8 @@ function vJob(ticket){
 function nextAction(t, f){
   if (t === "_new") return `<span class="muted small">The agent is opening your work order…</span>`;
   switch (f.stage){
-    case "draft": return hasLines(f) && f.priced ? `<button class="btn primary lg" data-act="send">${icon("send")}Send estimate to customer</button>` : `<a class="btn" href="#/jobs/${encodeURIComponent(t)}?tab=estimate">Build the estimate or ask the agent →</a>`;
+    case "draft": if (unconfirmed(f)) return `<a class="btn lg" href="#/jobs/${encodeURIComponent(t)}?tab=estimate">Check ${unconfirmed(f)} suggested part${unconfirmed(f) > 1 ? "s" : ""} fit →</a>`;
+      return hasLines(f) && f.priced ? `<button class="btn primary lg" data-act="send">${icon("send")}Send estimate to customer</button>` : `<a class="btn" href="#/jobs/${encodeURIComponent(t)}?tab=estimate">Build the estimate or ask the agent →</a>`;
     case "sent": return `<a class="btn primary lg" href="#/jobs/${encodeURIComponent(t)}?tab=customer">${icon("phone")}Open customer view to approve or decline</a>`;
     case "declined": return `<button class="btn lg" data-act="revise">Revise the estimate</button>`;
     case "approved": return `<button class="btn primary lg" data-act="start">${icon("wrench")}Start work</button>`;
@@ -829,6 +830,7 @@ function pEstimate(t, f){
     </div>
     <label class="f">Note to the customer <span class="muted small" style="font-weight:400">(shown on their approval screen and the invoice)</span><textarea class="in" id="custNote" maxlength="400" ${ed ? "" : "disabled"} placeholder="e.g. Sprockets are special order and not included. Recommend a 1-hour diagnostic first.">${esc(f.note)}</textarea></label>
     <div class="totals" id="estTotals"></div>
+    ${ed && unconfirmed(f) ? `<div class="banner warn small">${icon("info")}<span>${unconfirmed(f)} suggested part${unconfirmed(f) > 1 ? "s need" : " needs"} a fit check (click ✓ Fits) before you can send the estimate.</span></div>` : ""}
     ${ed ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn primary lg" data-act="send" ${hasLines(f) && f.priced ? "" : "disabled"}>${icon("send")}Send estimate to customer</button></div>` : ""}`;
 }
 function normalizeArgs(a){ const f = { lines: null }; setLines(f, a, ""); return f.lines; }
@@ -842,34 +844,76 @@ function paintTotals(t){
     <div class="r"><span class="muted">Tax (${((p.tax_rate || 0) * 100).toFixed(1)}%)</span><span class="mono">${money(p.tax)}</span></div>
     <div class="r grand"><span>Estimate total</span><b>${money(p.total)}</b></div>
     <div class="muted small">Priced on the server from shop data by the same function the agent uses. Nobody, including the agent, can type in a price.</div>`;
-  const sendBtn = document.querySelector('#tBody [data-act="send"]'); if (sendBtn) sendBtn.disabled = !(hasLines(f) && f.priced);
+  const sendBtn = document.querySelector('#tBody [data-act="send"]'); if (sendBtn) sendBtn.disabled = !(hasLines(f) && f.priced) || unconfirmed(f) > 0;
 }
 /* ── Special-order parts found online (Shop-OS Parts Finder extension) ── */
 const extReady = () => document.documentElement.dataset.shoposExt === "1";
-function webQueries(t, f){
-  const job = findJob(t) || { vehicle: "" };
-  return f.lookups && f.lookups.parts.length ? f.lookups.parts.map(p => p.search) : [job.vehicle + " "];
+const STOPWORDS = new Set(["the", "and", "for", "with", "an", "of", "to", "in", "on", "kit", "set", "oem", "new", "motorcycle", "replacement", "part", "parts"]);
+const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(w => w.length > 1);
+const isYear = w => /^(19|20)\d\d$/.test(w);
+const partWordsOf = (query, vehicle) => { const v = new Set(words(vehicle)); return words(query).filter(w => !v.has(w) && !isYear(w)); };
+const bikeWordsOf = vehicle => words(vehicle).filter(w => !isYear(w));
+/** How well a store listing matches "this part on this bike". 0 = not the part we asked for. */
+function scoreListing(name, partWords, bikeWords){
+  const have = new Set(words(name).flatMap(w => [w, w.replace(/s$/, "")]));
+  const key = partWords.filter(w => !STOPWORDS.has(w));
+  if (!key.length) return 0;
+  const hits = key.filter(w => have.has(w) || have.has(w.replace(/s$/, ""))).length;
+  if (hits < Math.max(1, Math.ceil(key.length / 2))) return 0;
+  return hits * 3 + bikeWords.filter(w => have.has(w)).length * 2;
+}
+/** Group store results by searched part: relevant listings only, best first (most relevant, then cheapest). */
+function partGroups(t){
+  const w = S.web[t], job = findJob(t) || { vehicle: "" };
+  if (!w || !w.results) return [];
+  const bw = bikeWordsOf(job.vehicle);
+  return [...new Set(w.results.map(r => r.query))].map(q => {
+    const pw = partWordsOf(q, job.vehicle), options = [];
+    w.results.filter(r => r.query === q).forEach(r => (r.items || []).forEach((it, rank) => {
+      const score = scoreListing(it.name, pw, bw);
+      if (score > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, store: r.store, score, rank });
+    }));
+    // Best = most relevant, then the store's own ranking for this bike (stores rank by fitment), then price.
+    return { query: q, part: pw.join(" ") || q, options: options.slice(0, 6), searches: w.results.filter(r => r.query === q), blocked: w.results.filter(r => r.query === q && r.blocked).map(r => r.store) };
+  });
+}
+const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
+/** Put the best match for each searched part into the estimate as a "suggested · check fit" line. */
+function autoFill(t){
+  const f = getFlow(t); if (!editable(f)) return 0;
+  f.lines.custom = f.lines.custom || [];
+  let n = 0;
+  for (const g of partGroups(t)){
+    if (!g.options.length || f.lines.custom.some(c => c.query === g.query)) continue;
+    const it = g.options[0], lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
+    f.lines.custom.push({ name: it.name, qty: lk ? lk.qty : 1, unit_price: it.price, url: it.url, store: it.store, query: g.query, suggested: true });
+    logEvent(t, "Parts Finder", `Suggested ${it.name} at ${money(it.price)} from ${it.store} for “${g.part}” (best of ${g.options.length} matching listings). Needs a fit check.`);
+    n++;
+  }
+  if (n){ f.touched = true; reprice(t); }
+  return n;
 }
 function pWebParts(t, f, ed){
-  const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [];
-  let h = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px"><h3 style="margin:0;font-size:14px">Special-order parts (from online stores)</h3><span class="badge s-amber">web prices · unverified</span></div>`;
-  if (f.lookups && f.lookups.parts.length) h += `<div class="banner small">${icon("agent")}<span>The agent says these aren't on the shop's shelf: <b>${f.lookups.parts.map(p => esc(p.name)).join(", ")}</b>. Find them online, check they fit, then add them.</span></div>`;
-  if (custom.length) h += `<div class="tbl-wrap"><table class="t"><thead><tr><th>Special-order part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${custom.map((c, i) => `<tr>
-      <td><div style="font-weight:500">${esc(c.name)}</div><div class="muted small">${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</div></td>
+  const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [], groups = partGroups(t);
+  let h = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px"><h3 style="margin:0;font-size:14px">Special-order parts (from online stores)</h3><span class="badge s-amber">web prices · check fit</span></div>
+    <p class="muted small" style="margin:0">When a part isn't on the shop's shelf, Shop-OS searches online parts stores for <b>that exact part on this bike</b> (${esc(job.vehicle)}) and fills in the store's top match, with cheaper options one click away. Check it fits, then click <b>✓ Fits</b>.</p>`;
+  if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
+  if (custom.length) h += `<div class="tbl-wrap"><table class="t"><thead><tr><th>Special-order part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${custom.map((c, i) => {
+      const gi = groups.findIndex(g => g.query === c.query), g = groups[gi];
+      const others = g ? g.options.map((o, oi) => ({ o, oi })).filter(x => !(x.o.url === c.url && x.o.price === c.unit_price)) : [];
+      return `<tr>
+      <td><div style="font-weight:500">${esc(c.name)}</div>
+        <div class="muted small">${c.suggested ? `<span class="badge s-amber">suggested · check fit</span>` : `<span class="badge s-green">fit checked</span>`} ${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</div>
+        ${ed && others.length ? `<details class="small" style="margin-top:4px"><summary class="muted" style="cursor:pointer">Other prices (${others.length} · cheapest ${money(Math.min(...others.map(x => x.o.price)))})</summary>${others.map(({ o, oi }) => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span class="ellip" style="flex:1"><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a> <span class="muted">· ${esc(o.store)}</span></span><b class="mono">${money(o.price)}</b><button class="btn" data-act="swap-custom" data-i="${i}" data-g="${gi}" data-o="${oi}">Use this</button></div>`).join("")}</details>` : ""}</td>
       <td class="num">${ed ? `<label class="sr" for="cq${i}">Quantity</label><input id="cq${i}" class="in qty" type="number" min="1" max="50" value="${c.qty}" data-cqty="${i}">` : c.qty}</td>
       <td class="num">${money(c.unit_price)}</td><td class="num">${money(c.unit_price * c.qty)}</td>
-      <td style="width:34px">${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+      <td style="white-space:nowrap">${ed && c.suggested ? `<button class="btn ok" data-act="confirm-custom" data-i="${i}">✓ Fits</button> ` : ""}${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  for (const g of groups.filter(g => !g.options.length)) h += `<div class="banner warn small">${icon("info")}<span>No matching price found online for <b>${esc(g.part)}</b>${g.blocked.length ? ` (${esc(g.blocked.join(", "))} showed a robot check)` : ""}. ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")} or add it by hand.</span></div>`;
   if (ed){
-    h += `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="webQ">Search online for</label><input class="in" id="webQ" value="${esc(webQueries(t, f)[0])}" placeholder="e.g. ${esc(job.vehicle)} oil filter"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>${icon("search")}Find prices online</button></div>`;
-    if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension on the receptionist's computer, which isn't installed in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
-    if (w.status) h += `<div class="small muted">${w.running ? '<span class="dots"><i></i><i></i><i></i></span> ' : ""}${esc(w.status)}</div>`;
-    if (w.results) h += w.results.map((r, ri) => `<div class="concern small" style="display:flex;flex-direction:column;gap:6px">
-        <div><b>${esc(r.store)}</b> <span class="muted">· “${esc(r.query)}”</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">open search ↗</a></div>
-        ${r.blocked ? `<div class="muted">The store showed a robot check, so nothing was read. Open its tab in the job's tab group and look yourself.</div>`
-          : r.error ? `<div class="muted">Couldn't read this store (${esc(r.error)}).</div>`
-          : !r.items.length ? `<div class="muted">No priced listings found on this page.</div>`
-          : r.items.map((it, ii) => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span class="ellip" style="flex:1"><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.name)}</a></span><b class="mono">${money(it.price)}</b><button class="btn" data-act="web-add" data-k="${ri}:${ii}">Add</button></div>`).join("")}
-      </div>`).join("");
+    h += `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="webQ">Part to look up</label><input class="in" id="webQ" placeholder="Look up another part, e.g. oil filter"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>${icon("search")}Find price</button></div>
+      <div class="muted small" style="margin-top:-6px">Searches online stores for <b>${esc(job.vehicle)}</b> + the part you type.</div>`;
+    if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension, which isn't active in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
     h += `<details class="small"><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
       <div class="addrow" style="grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr) auto;margin-top:8px">
         <label class="sr" for="cName">Part name</label><input class="in" id="cName" maxlength="120" placeholder="Part name + part number">
@@ -877,22 +921,25 @@ function pWebParts(t, f, ed){
         <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)">
         <button class="btn" data-act="custom-add">Add</button></div></details>`;
   }
-  if (custom.length) h += `<div class="concern small" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted">a person reviews fitment and buys these. Nothing is ordered automatically.</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
-      ${custom.map(c => `<div>☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}</div>`).join("")}</div>`;
+  if (custom.length) h += `<div class="concern small" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted">a person buys these. Nothing is ordered automatically.</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
+      ${custom.map(c => `<div>☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
   return h;
 }
-function findOnline(t){
+/** Ask the extension to search. With no queries, uses the typed part + this bike. */
+function findOnline(t, queries){
   const f = getFlow(t), job = findJob(t);
-  const typed = ($("webQ") && $("webQ").value.trim()) || "";
-  let queries = f.lookups ? f.lookups.parts.map(p => p.search) : [];
-  if (typed && !queries.includes(typed)) queries = [typed, ...queries];
-  queries = queries.slice(0, 4);
-  if (!queries.length){ S.web[t] = { status: "Type what to search for first." }; return refreshTicket(); }
-  if (!extReady()){ S.web[t] = { status: "The Parts Finder extension isn't installed in this browser. Add the part by hand, or install the extension." }; return refreshTicket(); }
-  const requestId = Math.random().toString(36).slice(2);
-  S.web[t] = { running: true, requestId, status: `Asking the Parts Finder to search ${queries.length} part${queries.length > 1 ? "s" : ""} in background tabs…` };
+  if (!queries){
+    const typed = ($("webQ") && $("webQ").value.trim()) || "";
+    if (!typed){ S.web[t] = { ...(S.web[t] || {}), status: "Type the part name first, e.g. oil filter." }; return refreshTicket(); }
+    queries = [`${job.vehicle} ${typed}`];
+  }
+  queries = [...new Set(queries.map(q => String(q).trim()).filter(Boolean))].slice(0, 4);
+  if (!queries.length) return;
+  if (!extReady()){ S.web[t] = { status: "The Parts Finder extension isn't active in this browser. Add the part by hand, or turn the extension on." }; return refreshTicket(); }
+  const requestId = Math.random().toString(36).slice(2), prev = S.web[t] || {};
+  S.web[t] = { running: true, requestId, results: prev.results, status: `Searching online stores for ${queries.length === 1 ? `“${queries[0]}”` : `${queries.length} parts`}… (background tabs, about 15–30 seconds)` };
   window.postMessage({ type: "SHOPOS_LOOKUP", ticket: t, vehicle: job.vehicle, queries, requestId }, location.origin);
-  setTimeout(() => { const w = S.web[t]; if (w && w.requestId === requestId && w.running){ w.running = false; w.status = "The Parts Finder didn't answer within 90 seconds. Check the job's tab group, or try again."; refreshTicket(); } }, 90000);
+  setTimeout(() => { const w = S.web[t]; if (w && w.requestId === requestId && w.running){ w.running = false; w.status = "The Parts Finder didn't answer within 90 seconds. Check the job's tab group in Chrome, or try again."; refreshTicket(); } }, 90000);
   refreshTicket();
 }
 window.addEventListener("message", e => {
@@ -902,19 +949,18 @@ window.addEventListener("message", e => {
   if (m.type === "SHOPOS_PROGRESS"){ w.status = m.text; refreshTicket(); }
   if (m.type === "SHOPOS_RESULTS"){
     w.running = false;
-    if (m.error) w.status = "Parts Finder: " + m.error;
-    else {
-      w.results = m.results || [];
-      const n = w.results.reduce((a, r) => a + (r.items || []).length, 0), blocked = w.results.filter(r => r.blocked).length;
-      w.status = `Found ${n} priced listing${n === 1 ? "" : "s"} across ${w.results.length} store searches${blocked ? ` (${blocked} showed a robot check)` : ""}. Open the store page to confirm it fits before adding.`;
-      logEvent(m.ticket, "Parts Finder", `Searched online stores: ${[...new Set(w.results.map(r => r.query))].join("; ")}. Found ${n} listings.`);
-    }
-    refreshTicket();
+    if (m.error){ w.status = "Parts Finder: " + m.error; return refreshTicket(); }
+    const fresh = m.results || [], qs = new Set(fresh.map(r => r.query));
+    w.results = [...(w.results || []).filter(r => !qs.has(r.query)), ...fresh];
+    const groups = partGroups(m.ticket).filter(g => qs.has(g.query)), found = groups.filter(g => g.options.length).length;
+    const filled = autoFill(m.ticket);
+    w.status = `Found prices for ${found} of ${groups.length} part${groups.length === 1 ? "" : "s"}${filled ? ` and filled in the best match${filled > 1 ? "es" : ""}` : ""}. Open the store page to check it fits, then click ✓ Fits.`;
+    persist(); refreshTicket();
   }
 });
 function orderListText(t, f){
   const job = findJob(t) || { vehicle: "" };
-  return [`Order list · ${t} · ${job.vehicle}`, ...(f.lines.custom || []).map(c => `[ ] ${c.qty} x ${c.name} @ ${money(c.unit_price)}${c.store ? " (" + c.store + ")" : ""}${c.url ? " " + c.url : ""}`), "Web prices are unverified. Confirm fitment before buying."].join("\n");
+  return [`Order list · ${t} · ${job.vehicle}`, ...(f.lines.custom || []).map(c => `[ ] ${c.qty} x ${c.name} @ ${money(c.unit_price)}${c.store ? " (" + c.store + ")" : ""}${c.url ? " " + c.url : ""}${c.suggested ? " [CHECK FIT]" : ""}`), "Web prices can change. Confirm fitment before buying."].join("\n");
 }
 
 /* ── Text-message approval (Twilio) ── */
@@ -1086,6 +1132,7 @@ function onTicketClick(e){
     if (s && s.estimateArgs && editable(f)){ setLines(f, s.estimateArgs, "agent"); f.edited = false; f.priced = s.estimate; logEvent(t, "You", `Loaded the agent's price (${money(s.estimate.total)}) into the estimate.`); reprice(t); paintPanel(t); }
     return;
   }
+  if (act === "send" && editable(f) && unconfirmed(f)){ S.web[t] = { ...(S.web[t] || {}), status: "Check that each suggested part fits (click ✓ Fits) before sending the estimate." }; if (currentTab() !== "estimate") location.hash = `#/jobs/${encodeURIComponent(t)}?tab=estimate`; else refreshTicket(); return; }
   if (act === "send" && editable(f) && hasLines(f) && f.priced){
     f.sent = { at: Date.now(), lines: snapshotLines(f), note: f.note }; f.stage = "sent"; f.decline = null;
     logEvent(t, "You", `Sent the estimate (${money(f.priced.total)}) to the customer for approval.`);
@@ -1115,8 +1162,9 @@ function onTicketClick(e){
     return go("invoice");
   }
   if (act === "web-find" && editable(f)){ findOnline(t); return; }
-  if (act === "web-add" && editable(f)){ const [ri, ii] = b.dataset.k.split(":").map(Number); const r = (S.web[t] && S.web[t].results || [])[ri], it = r && r.items[ii]; if (!it) return; (f.lines.custom = f.lines.custom || []).push({ name: it.name, qty: 1, unit_price: it.price, url: it.url, store: r.store }); f.edited = true; logEvent(t, "You", "Added special-order part " + it.name + " from " + r.store + " at " + money(it.price) + " (web price, unverified)."); paintPanel(t); reprice(t); return; }
   if (act === "custom-add" && editable(f)){ const name = ($("cName").value || "").trim(), pr = Number($("cPrice").value), url = ($("cUrl").value || "").trim(); if (!name || !(pr > 0)){ $("cName").focus(); return; } (f.lines.custom = f.lines.custom || []).push({ name: name.slice(0, 120), qty: 1, unit_price: Math.round(pr * 100) / 100, url: /^https:\/\//.test(url) ? url : "", store: "" }); f.edited = true; logEvent(t, "You", "Added special-order part " + name + " by hand at " + money(pr) + "."); paintPanel(t); reprice(t); return; }
+  if (act === "confirm-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)]; if (c){ c.suggested = false; logEvent(t, "You", "Checked that " + c.name + " fits. Kept it at " + money(c.unit_price) + "."); persist(); paintPanel(t); paintHead(t); } return; }
+  if (act === "swap-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)], g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (c && o){ Object.assign(c, { name: o.name, unit_price: o.price, url: o.url, store: o.store, suggested: false }); f.edited = true; logEvent(t, "You", "Picked " + o.name + " from " + o.store + " at " + money(o.price) + " instead."); paintPanel(t); reprice(t); } return; }
   if (act === "rm-custom" && editable(f)){ const c = (f.lines.custom || []).splice(Number(b.dataset.i), 1)[0]; f.edited = true; if (c) logEvent(t, "You", "Removed special-order part " + c.name + "."); paintPanel(t); reprice(t); return; }
   if (act === "order-copy"){ const txt = orderListText(t, f); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy order list"; }, 1500); }).catch(() => { window.prompt ? null : null; b.textContent = "Copy failed"; }); return; }
   if (act === "sms-send" && f.stage === "sent"){ sendSms(t, b); return; }
@@ -1282,7 +1330,7 @@ function render(){
     const pre = view === "agent" && params.get("q");
     if (pre && !s.busy && !s.pending){ const inp = s.el.querySelector("[data-in]"); inp.value = pre; autosize(inp); inp.focus(); history.replaceState(null, "", "#/agent"); }
     const log = s.el.querySelector("[data-log]"); log.scrollTop = log.scrollHeight;
-    if (view === "jobs"){ paintHead(arg); paintPanel(arg); if (arg !== "_new"){ const f = getFlow(arg); if (hasLines(f) && !f.priced) reprice(arg); } }
+    if (view === "jobs"){ paintHead(arg); paintPanel(arg); if (arg !== "_new"){ const f = getFlow(arg); if (hasLines(f) && !f.priced) reprice(arg); if (f.lookups && extReady() && editable(f) && !S.web[arg] && !(f.lines.custom || []).some(c => c.query)) findOnline(arg, f.lookups.parts.map(p => p.search)); } }
   }
   wire();
   const route = view + "/" + arg;

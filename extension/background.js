@@ -38,8 +38,14 @@ async function lookup({ ticket, vehicle, queries, requestId }, appTab) {
   const results = await Promise.all(jobs.map(async j => {
     try {
       await waitComplete(j.tab.id, 25000);
-      await sleep(2500); // let the store's JavaScript render the product grid
-      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: j.tab.id }, func: extractProducts });
+      // Store pages draw their product grid with JavaScript after loading: keep checking for up to ~12 s.
+      let result = { items: [] };
+      for (let k = 0; k < 8; k++) {
+        await sleep(1500);
+        const [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId: j.tab.id }, func: extractProducts });
+        result = r || result;
+        if (result.blocked || (result.items && result.items.length >= 4)) break;
+      }
       return { store: j.store.name, query: j.q, url: j.store.url(j.q), items: result.items || [], blocked: !!result.blocked };
     } catch (e) {
       return { store: j.store.name, query: j.q, url: j.store.url(j.q), items: [], error: String(e && e.message || e) };
@@ -102,7 +108,7 @@ function extractProducts() {
   const PRICE = /\$\s?(\d{1,5}(?:,\d{3})*\.\d{2})/;
   const priceEls = [...document.querySelectorAll("span,div,p,strong,b,ins")].filter(el => el.childElementCount <= 3 && el.textContent.length < 40 && PRICE.test(el.textContent));
   for (const el of priceEls) {
-    if (items.length >= 8) break;
+    if (items.length >= 12) break;
     let card = el;
     for (let i = 0; i < 7 && card && !card.querySelector("a[href]"); i++) card = card.parentElement;
     if (!card) continue;
@@ -111,5 +117,5 @@ function extractProducts() {
     if (!a) continue;
     push(a.getAttribute("title") || a.getAttribute("aria-label") || a.textContent, Number(PRICE.exec(el.textContent)[1].replace(/,/g, "")), a.href);
   }
-  return { blocked: false, items: items.slice(0, 6), title: document.title };
+  return { blocked: false, items: items.slice(0, 10), title: document.title };
 }

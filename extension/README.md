@@ -23,9 +23,9 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 ## Use it
 
 1. Open a job in the Shop-OS demo → **Estimate** tab → **Special-order parts**.
-2. Type what to look for (or use the agent's suggestions) → **Find prices online**.
-3. Wait about 10 to 30 seconds. Results appear in the ticket, and the store tabs are in the job's tab group if you want to look closer.
-4. **Check the part fits the bike on the store page**, then click **Add**. The part goes into the estimate as *special order, web price (unverified)* and onto the **Order list**, which a person uses to buy it.
+2. Nothing to click: when the agent says a part isn't on the shelf, the search starts by itself (exact part + the bike). To look up something else, type the part name (e.g. *oil filter*) and click **Find price**.
+3. In about 15–30 seconds the store's **top match for that bike** is filled into the estimate with its price, and cheaper options are one click away. The store tabs stay in the job's tab group if you want to look closer.
+4. **Check the part fits** (open the store page), then click **✓ Fits**. The estimate can't be sent until every suggested part is checked. Everything goes on the **Order list**, which a person uses to buy the parts.
 
 ## Stores
 
