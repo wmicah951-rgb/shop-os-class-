@@ -50,6 +50,10 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 
 If the chat says the model call failed, check the function logs in Vercel. A "model not found" error means you should check `LLM_MODEL` is `deepseek-chat` and `LLM_BASE_URL` is `https://api.deepseek.com`, then redeploy.
 
+## Class demo (presenting)
+
+Open **Class demo** in the sidebar and click **Load the class demo**. It stages six jobs at every step of a real repair (AI diagnosis, Parts Finder with match scores, text approval, repair with parts tracking and a time clock, invoice with deposit and payments, and a finished job with its full timeline) and shows a presenter script plus a pre-flight check. It only changes demo data in that browser.
+
 ## Test Lab (in the live demo)
 
 Open **Test Lab** in the sidebar. Every eval case is a card that says what it checks and what should happen, with **Run test** (runs the case once on the snapshot, grades it, and shows PASS/FAIL, reasons, the agent's answer and the full trace), **Try it in chat** (pre-fills the prompt into the agent chat), and **Run all 13 tests**. Capped at 25 runs per 10 minutes per visitor.

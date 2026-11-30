@@ -298,6 +298,8 @@ table.t tbody tr:hover td{background:#eef4ff}
 .conf-high{background:#dcfce7;color:#166534;border:1px solid #86efac}
 .conf-medium{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
 .conf-low{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
+.demostep{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:12px;background:#fff;text-decoration:none;color:inherit}
+.demostep:hover{border-color:var(--primary);background:#f8fbff}
 .orderlist{border:1px dashed #94a3b8;border-radius:10px;padding:10px 12px;background:#fcfdff;display:flex;flex-direction:column;gap:6px}
 @media (max-width:1200px){.ws2{grid-template-columns:1fr}.chat{height:auto;min-height:0;position:static}.chat-log{min-height:320px;max-height:70vh}.chat-foot{position:sticky;bottom:0}}
 @media (max-width:900px){
@@ -357,7 +359,7 @@ table.t tbody tr:hover td{background:#eef4ff}
       <div><b>Real:</b> the parts catalog, stock, labor rates and technicians are a snapshot of the Shop-OS demo shop. Every price is calculated on the server from that data.</div>
       <div><b>Sandbox:</b> new jobs, estimates, approvals, invoices and payments live only in this browser. Nothing is written to Shop-OS, no message is sent and no money moves.</div>
       <div><b>The agent can't:</b> send emails or texts, take payments, give discounts, change prices, or approve its own actions.</div>
-      <div><b>Limits:</b> 12 messages per chat, 10 tool calls per message. Accountable owner: Micah (project owner, CIS 4394).</div>
+      <div><b>Limits:</b> 12 messages per chat, 10 tool calls per message. Accountable owner: Micah Williams (project owner, CIS 4394).</div>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap">
       <a class="btn" href="#/jobs" data-close>Browse jobs</a>
@@ -395,6 +397,7 @@ const ICONS = {
   x:'<path d="M18 6 6 18M6 6l12 12"/>',
   send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   print:'<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+  present:'<path d="M2 3h20M4 3v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3M12 16v5M8 21h8"/>',
   lab:'<path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
   phone:'<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>'
 };
@@ -409,7 +412,7 @@ const LOCK_INFO = {
   schedule: ["Schedule", "which technician is on which job, hour by hour"],
   reports: ["Reports", "revenue, average repair order, car count and technician efficiency"]
 };
-const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
+const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", demo:"Class demo", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
 const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online" };
 const STAGE_LABEL = { draft:"Estimate Draft", sent:"Awaiting Approval", approved:"Approved", declined:"Declined", in_progress:"In Progress", complete:"Work Complete", invoiced:"Invoiced", paid:"Paid" };
 const STAGE_STEP = { draft:0, sent:1, declined:1, approved:2, in_progress:2, complete:3, invoiced:3, paid:5 };
@@ -443,7 +446,13 @@ function getFlow(t){
   return S.flow[t] || (S.flow[t] = { stage: "draft", touched: false, lines: { labor_hours: 0, mechanic_id: null, parts: [] }, priced: null, source: "", note: "", history: [], sent: null, decline: null, invoice: null });
 }
 function logEvent(t, who, what){ const f = getFlow(t); f.history.push({ at: Date.now(), who, what }); f.touched = true; persist(); }
-function jobStatus(j){ const f = S.flow[j.ticket]; return f && f.touched && (f.stage !== "draft" || f.lines.parts.length || f.lines.labor_hours > 0) ? STAGE_LABEL[f.stage] : j.status; }
+function jobStatus(j){
+  const f = S.flow[j.ticket];
+  if (!(f && f.touched && (f.stage !== "draft" || hasLines(f)))) return j.status;
+  if (f.stage === "in_progress" && partsWaiting(f)) return "Waiting on Parts";
+  if (f.stage === "invoiced" && paidSoFar(f) > 0) return "Partially Paid";
+  return STAGE_LABEL[f.stage];
+}
 function setLines(f, args, source){
   const inv = (S.shop && S.shop.inventory) || [];
   const keepCustom = (f.lines && f.lines.custom) || [], keepFees = (f.lines && f.lines.fees) || [];
@@ -487,7 +496,8 @@ function renderNav(active){
   const invCount = Object.values(S.flow).filter(f => f.stage === "invoiced").length;
   $("nav").innerHTML = NAV.map(([k, label]) => `<a href="#/${k}"${k === active ? ' aria-current="page"' : ""}>${icon(k)}${label}${LOCK_INFO[k] ? `<span class="lock" title="Hidden in the public demo">${icon("lock", 12)}</span>` : ""}${k === "invoices" && invCount ? `<span class="count" title="Unpaid invoices">${invCount}</span>` : ""}</a>`).join("")
     + `<div class="sep"></div><a href="#/agent"${active === "agent" ? ' aria-current="page"' : ""}>${icon("agent")}AI Estimate Agent<span class="tag">NEW</span></a>`
-    + `<a href="#/lab"${active === "lab" ? ' aria-current="page"' : ""}>${icon("lab")}Test Lab<span class="count">13</span></a>`;
+    + `<a href="#/lab"${active === "lab" ? ' aria-current="page"' : ""}>${icon("lab")}Test Lab<span class="count">13</span></a>`
+    + `<a href="#/demo"${active === "demo" ? ' aria-current="page"' : ""}>${icon("present")}Class demo<span class="tag">START</span></a>`;
 }
 
 /* Markdown: escape everything first, then allow a small safe subset. */
@@ -724,15 +734,15 @@ function vDashboard(){
   const active = statuses.filter(s => !/complete|pickup|paid|invoiced|declined/i.test(s)).length;
   const awaiting = statuses.filter(s => /awaiting/i.test(s)).length;
   const flows = Object.values(S.flow);
-  const outstanding = flows.filter(f => f.stage === "invoiced").reduce((a, f) => a + (f.invoice ? f.invoice.total : 0), 0);
-  const collected = flows.filter(f => f.stage === "paid").reduce((a, f) => a + (f.invoice ? f.invoice.total : 0), 0);
+  const outstanding = flows.filter(f => f.stage === "invoiced").reduce((a, f) => a + amountDue(f), 0);
+  const collected = flows.reduce((a, f) => a + paidSoFar(f), 0);
   const counts = {}; statuses.forEach(s => counts[s] = (counts[s] || 0) + 1);
   const max = Math.max(1, ...Object.values(counts));
   const low = inv.filter(p => p.quantity <= 2).length;
   return `
   <div class="card" style="margin-bottom:16px"><div class="card-b hero">
     <div><h2>Welcome to Shop-OS</h2><p>Run a repair job end to end: open a work order, diagnose it with the AI agent, send the estimate for customer approval, then invoice and take payment. It's all a sandbox, and nothing important happens without your click.</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="#/new">${icon("plus")}Start with a suspected issue</a><a class="btn" href="#/jobs/WO-100488">Try a brake job</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="#/new">${icon("plus")}Start with a suspected issue</a><a class="btn" href="#/demo">${icon("present")}Class demo</a></div>
   </div><div class="card-b" style="padding-top:0"><div class="intro" style="margin-top:0">
     <div class="step"><b><span class="n">1</span>Open a job</b><p>Pick a work order or create one from a suspected issue.</p></div>
     <div class="step"><b><span class="n">2</span>Diagnose with the agent</b><p>Likely causes, parts, technician and price, with every tool call shown.</p></div>
@@ -771,7 +781,7 @@ function vInvoices(){
     <p class="muted" style="margin:0">Invoices come at the end of a job. Open a work order, let the agent price it, send the estimate, approve it as the customer, start and complete the work, then click <b>Create invoice</b>.</p>
     <div><a class="btn primary" href="#/jobs/WO-100488">${icon("wrench")}Walk through a brake job</a></div></div></div>`;
   return `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Invoice</th><th>Ticket</th><th>Vehicle</th><th>Issued</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>
-    ${rows.map(([t, f]) => { const j = findJob(t) || { vehicle: "" }; return `<tr class="click" data-href="#/jobs/${encodeURIComponent(t)}?tab=invoice"><td class="mono">${esc(f.invoice.number)}</td><td class="mono">${esc(t)}</td><td>${esc(j.vehicle)}</td><td>${day(f.invoice.issuedAt)}</td><td class="num">${money(f.invoice.total)}</td><td>${f.stage === "paid" ? badge("Paid") : badge("Unpaid")}</td></tr>`; }).join("")}
+    ${rows.map(([t, f]) => { const j = findJob(t) || { vehicle: "" }; return `<tr class="click" data-href="#/jobs/${encodeURIComponent(t)}?tab=invoice"><td class="mono">${esc(f.invoice.number)}</td><td class="mono">${esc(t)}</td><td>${esc(j.vehicle)}</td><td>${day(f.invoice.issuedAt)}</td><td class="num">${money(f.invoice.total)}</td><td>${f.stage === "paid" ? badge("Paid") : paidSoFar(f) > 0 ? badge("Partially Paid") : badge("Unpaid")}</td></tr>`; }).join("")}
   </tbody></table></div></div>`;
 }
 function vNew(){
@@ -812,9 +822,9 @@ function nextAction(t, f){
     case "sent": return `<a class="btn primary lg" href="#/jobs/${encodeURIComponent(t)}?tab=customer">${icon("phone")}Open customer view to approve or decline</a>`;
     case "declined": return `<button class="btn lg" data-act="revise">Revise the estimate</button>`;
     case "approved": return `<button class="btn primary lg" data-act="start">${icon("wrench")}Start work</button>`;
-    case "in_progress": return `<button class="btn primary lg" data-act="complete">${icon("check")}Mark work complete</button>`;
+    case "in_progress": return partsReady(f) ? `<button class="btn primary lg" data-act="complete">${icon("check")}Mark work complete</button>` : `<a class="btn primary lg" href="#/jobs/${encodeURIComponent(t)}?tab=work">${icon("wrench")}Track parts & time →</a>`;
     case "complete": return `<button class="btn primary lg" data-act="invoice">${icon("invoices")}Create invoice</button>`;
-    case "invoiced": return `<a class="btn primary lg" href="#/jobs/${encodeURIComponent(t)}?tab=invoice">Record payment →</a>`;
+    case "invoiced": return `<a class="btn primary lg" href="#/jobs/${encodeURIComponent(t)}?tab=invoice">Record payment · ${money(amountDue(f))} due →</a>`;
     case "paid": return `<span class="badge s-green" style="font-size:13px;padding:6px 12px">${icon("check", 14)}Paid in full</span>`;
   }
   return "";
@@ -843,9 +853,9 @@ function paintPanel(t){
   const el = $("tPanel"); if (!el) return;
   if (t === "_new"){ el.innerHTML = `<div class="panel"><div class="lockbox"><span class="dots"><i></i><i></i><i></i></span>The agent is opening your work order and diagnosing it. The estimate will appear here.</div></div>`; return; }
   const f = getFlow(t), tab = currentTab(), base = `#/jobs/${encodeURIComponent(t)}?tab=`;
-  const tabs = [["estimate", "Estimate", f.stage === "declined"], ["customer", "Customer approval", f.stage === "sent"], ["invoice", "Invoice", f.stage === "complete" || f.stage === "invoiced"], ["activity", `Activity (${f.history.length})`, false]];
+  const tabs = [["estimate", "Estimate", f.stage === "declined"], ["customer", "Customer approval", f.stage === "sent"], ["work", "Work", f.stage === "approved" || (f.stage === "in_progress" && !partsReady(f))], ["invoice", "Invoice & payments", f.stage === "complete" || f.stage === "invoiced"], ["activity", `Activity (${f.history.length})`, false]];
   el.innerHTML = `<nav class="tabs" aria-label="Ticket sections">${tabs.map(([k, label, dot]) => `<a href="${base}${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${dot ? '<span class="dot" title="Needs attention"></span>' : ""}</a>`).join("")}</nav>
-    <div class="panel" id="tBody">${tab === "customer" ? pCustomer(t, f) : tab === "invoice" ? pInvoice(t, f) : tab === "activity" ? pActivity(f) : pEstimate(t, f)}</div>`;
+    <div class="panel" id="tBody">${tab === "customer" ? pCustomer(t, f) : tab === "work" ? pWork(t, f) : tab === "invoice" ? pInvoice(t, f) : tab === "activity" ? pActivity(f) : pEstimate(t, f)}</div>`;
   if (tab === "estimate") paintTotals(t);
 }
 /* ── Fees & supplies (fluids, shop supplies, diagnostic fee, disposal…) ── */
@@ -1198,13 +1208,66 @@ function pCustomer(t, f){
       : `<div class="banner ok">${icon("check")}<span>Approved ${f.approvedAt ? when(f.approvedAt) : ""}. Thanks, we'll get started.</span></div>`}
     </div></div>`;
 }
+/* ── Repair work: parts tracking, time clock, tech notes, payments ── */
+const PART_STEPS = { shelf: ["On shelf", "Pulled", "Installed"], order: ["Needed", "Ordered", "Arrived", "Installed"] };
+const STEP_TONE = { "On shelf": "s-gray", Pulled: "s-blue", Needed: "s-red", Ordered: "s-amber", Arrived: "s-blue", Installed: "s-green" };
+function workItems(f){
+  const L = f.sent && f.sent.lines; if (!L) return [];
+  return L.parts.map((p, i) => ({ key: "i" + i, name: p.name, qty: p.qty, special: !!p.custom, fee: !!p.fee, url: p.url || "" })).filter(x => !x.fee);
+}
+function partState(f, it){ const s = (f.track || {})[it.key] || { i: 0 }; const steps = PART_STEPS[it.special ? "order" : "shelf"]; return { i: s.i, at: s.at || null, ref: s.ref || "", steps, label: steps[s.i] }; }
+const partsReady = f => workItems(f).every(it => partState(f, it).i >= (it.special ? 2 : 1));
+const partsWaiting = f => workItems(f).filter(it => it.special && partState(f, it).i < 2).length;
+const clockRunning = f => (f.time || []).find(e => !e.end);
+const clockedHours = f => (f.time || []).reduce((a, e) => a + ((e.end || Date.now()) - e.start), 0) / 3600000;
+const paidSoFar = f => Math.round((f.payments || []).reduce((a, p) => a + p.amount, 0) * 100) / 100;
+const jobTotal = f => f.invoice ? f.invoice.total : f.sent ? f.sent.lines.total : 0;
+const amountDue = f => Math.max(0, Math.round((jobTotal(f) - paidSoFar(f)) * 100) / 100);
+const fmtH = h => (Math.round(h * 100) / 100).toFixed(2) + " h";
+function pWork(t, f){
+  if (!["approved", "in_progress", "complete", "invoiced", "paid"].includes(f.stage)) return `<div class="lockbox">${icon("lock", 22)}<b style="color:var(--fg)">Work starts after the customer approves the estimate</b><span>Estimate → customer approval → <b>work</b> → invoice → payment. This job is at <b>${esc(STAGE_LABEL[f.stage])}</b>.</span></div>`;
+  const items = workItems(f), ed = f.stage === "approved" || f.stage === "in_progress", L = f.sent.lines;
+  const est = Number(L.labor.hours) || 0, hrs = clockedHours(f), run = clockRunning(f), over = est && hrs > est, pct = est ? Math.min(100, hrs / est * 100) : 0;
+  const sec = (n, color, title, extra, body) => `<section class="sec sec-${color}"><div class="sec-h"><span class="sec-n">${n}</span><span>${title}</span>${extra || ""}</div><div class="sec-b">${body}</div></section>`;
+  const done = items.filter(it => { const s = partState(f, it); return s.i === s.steps.length - 1; }).length;
+  const rows = items.map(it => {
+    const s = partState(f, it), last = s.i >= s.steps.length - 1, next = s.steps[s.i + 1];
+    return `<tr><td><div style="font-weight:600">${esc(it.name)}</div><div class="small muted">${it.special ? "Special order" : "From the shop's shelf"}${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}${s.ref ? ` · order #${esc(s.ref)}` : ""}</div></td>
+      <td class="num">${it.qty}</td>
+      <td><span class="badge ${STEP_TONE[s.label] || "s-gray"}">${esc(s.label)}</span>${s.at ? `<div class="muted small">${when(s.at)}</div>` : ""}</td>
+      <td style="white-space:nowrap">${ed && !last ? `<button class="btn" data-act="part-next" data-k="${it.key}">Mark ${esc(next.toLowerCase())}</button>` : last ? `<span class="muted small">${icon("check", 13)} done</span>` : ""}</td></tr>`;
+  }).join("");
+  const waiting = partsWaiting(f);
+  return `${waiting && ed ? `<div class="banner warn">${icon("info")}<span><b>Waiting on ${waiting} special-order part${waiting > 1 ? "s" : ""}.</b> Mark ${waiting > 1 ? "them" : "it"} ordered, then arrived when ${waiting > 1 ? "they show" : "it shows"} up. The job can't be marked complete until then.</span></div>` : ""}
+    ${sec(1, "blue", "Parts for this job", `<span class="muted small" style="font-weight:500">${done}/${items.length} installed</span>`, items.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="muted small">This job has no parts, just labor.</div>`)}
+    ${sec(2, "teal", "Time clock", `<span class="muted small" style="font-weight:500">${esc(L.labor.mechanic)}</span>`, `
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">${fmtH(hrs)}</div><div class="muted small">worked of ${fmtH(est)} estimated${over ? ` · <b style="color:var(--bad)">${fmtH(hrs - est)} over</b>` : ""}</div></div>
+      <span class="grow"></span>${ed ? `<button class="btn ${run ? "danger" : "ok"} lg" data-act="clock">${run ? "■ Stop clock" : "▶ Start clock"}</button>` : ""}</div>
+      <div class="bar" style="height:10px"><i style="width:${pct}%;background:${over ? "var(--bad)" : "var(--ok)"}"></i></div>
+      ${(f.time || []).length ? `<div class="small">${(f.time || []).slice().reverse().map(e => `<div style="display:flex;justify-content:space-between;border-bottom:1px solid #eef1f5;padding:5px 0"><span>${esc(e.who || L.labor.mechanic)} · ${when(e.start)} → ${e.end ? when(e.end) : `<b style="color:var(--ok)">running…</b>`}</span><span class="mono">${fmtH(((e.end || Date.now()) - e.start) / 3600000)}</span></div>`).join("")}</div>` : `<div class="muted small">No time logged yet.</div>`}`)}
+    ${sec(3, "amber", "Tech notes", "", `${(f.notes || []).length ? (f.notes || []).slice().reverse().map(n => `<div class="concern small"><span class="muted">${when(n.at)} · ${esc(n.who)}</span><br>${esc(n.text)}</div>`).join("") : `<div class="muted small">No notes yet.</div>`}
+      ${ed ? `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="workNote">Add a note</label><input class="in" id="workNote" maxlength="300" placeholder="e.g. Rotor measured 4.4 mm, within spec"><button class="btn" data-act="work-note">Add note</button></div>` : ""}`)}
+    ${f.stage === "approved" ? `<div style="display:flex;justify-content:flex-end"><button class="btn primary lg" data-act="start">${icon("wrench")}Start work (clocks in ${esc(L.labor.mechanic)})</button></div>`
+      : f.stage === "in_progress" ? `<div style="display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap">${partsReady(f) ? "" : `<span class="muted small">Special-order parts must arrive first</span>`}<button class="btn primary lg" data-act="complete" ${partsReady(f) ? "" : "disabled"}>${icon("check")}Mark work complete</button></div>` : ""}`;
+}
+const payLines = f => (f.payments || []).map(p => `<div class="r"><span class="muted">${p.kind === "deposit" ? "Deposit" : "Payment"} · ${esc(p.method)} · ${day(p.at)}</span><span class="mono">−${money(p.amount)}</span></div>`).join("");
+function pPayBox(t, f){
+  const due = amountDue(f), isDeposit = !f.invoice;
+  if (due <= 0) return "";
+  const suggested = isDeposit ? Math.min(due, Math.round(jobTotal(f) * 0.5)) : due;
+  return `<div class="sec sec-green" style="overflow:visible"><div class="sec-h"><span class="sec-n">$</span><span>${isDeposit ? "Take a deposit" : "Record a payment"}</span><span class="muted small" style="font-weight:500">balance ${money(due)}</span></div><div class="sec-b">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="sr" for="payAmt">Amount</label><span class="muted">$</span><input class="in" id="payAmt" type="number" min="0.01" step="0.01" max="${due}" value="${suggested.toFixed(2)}" style="width:130px"><label class="sr" for="payMethod">Method</label><select class="in" id="payMethod" style="width:auto"><option>Card (simulated)</option><option>Cash</option><option>Check</option></select><button class="btn ok lg" data-act="pay">${icon("check")}Record ${isDeposit ? "deposit" : "payment"}</button></div>
+    <p class="muted small" style="margin:0">Sandbox: this only records the payment. In the real app it goes through the shop's payment processor.${isDeposit ? " Deposits are subtracted from the final invoice." : " Partial payments are fine; the job is Paid when the balance reaches $0."}</p></div></div>`;
+}
 function pInvoice(t, f){
   const job = findJob(t);
   if (!f.invoice){
-    if (f.stage === "complete") return `<div class="lockbox">${icon("invoices", 22)}<b style="color:var(--fg)">Ready to invoice</b><span>The work is complete. The invoice uses the estimate the customer approved, so it can't drift from what they agreed to.</span><button class="btn primary lg" data-act="invoice">${icon("invoices")}Create invoice</button></div>`;
-    return `<div class="lockbox">${icon("lock", 22)}<b style="color:var(--fg)">Invoice unlocks when the work is complete</b><span>Estimate → customer approval → start work → mark complete → invoice. This job is at <b>${esc(STAGE_LABEL[f.stage])}</b>.</span></div>`;
+    const deposits = (f.payments || []).length ? `<div class="totals" style="max-width:420px">${payLines(f)}<div class="r" style="font-weight:600"><span>Paid so far</span><span class="mono">${money(paidSoFar(f))}</span></div></div>` : "";
+    if (f.stage === "complete") return `<div class="lockbox">${icon("invoices", 22)}<b style="color:var(--fg)">Ready to invoice</b><span>The work is complete. The invoice uses the estimate the customer approved, so it can't drift from what they agreed to${(f.payments || []).length ? ", and subtracts the deposit" : ""}.</span><button class="btn primary lg" data-act="invoice">${icon("invoices")}Create invoice</button></div>${deposits}`;
+    if (f.stage === "approved" || f.stage === "in_progress") return `<div class="lockbox">${icon("lock", 22)}<b style="color:var(--fg)">The invoice comes after the work is complete</b><span>You can take a deposit now. It's subtracted from the final invoice.</span></div>${deposits}${pPayBox(t, f)}`;
+    return `<div class="lockbox">${icon("lock", 22)}<b style="color:var(--fg)">Invoice unlocks when the work is complete</b><span>Estimate → customer approval → work → invoice → payment. This job is at <b>${esc(STAGE_LABEL[f.stage])}</b>.</span></div>`;
   }
-  const inv = f.invoice, L = inv.lines, paid = f.stage === "paid";
+  const inv = f.invoice, L = inv.lines, paid = f.stage === "paid", due = amountDue(f);
   return `<div class="invoice" id="invoiceDoc">
     ${paid ? `<div class="stamp">PAID</div>` : ""}
     <div class="inv-head">
@@ -1214,29 +1277,127 @@ function pInvoice(t, f){
     <div class="inv-to">
       <div><b>Bill to</b>Customer of record<br><span class="muted small">hidden in the public demo</span></div>
       <div><b>Vehicle</b>${esc(job ? job.vehicle : "")}<br><span class="mono">${esc(t)}</span></div>
-      <div><b>Technician</b>${esc(L.labor.mechanic)}<br><span class="muted small">Approved by customer ${f.approvedAt ? day(f.approvedAt) : ""}</span></div>
+      <div><b>Technician</b>${esc(L.labor.mechanic)}<br><span class="muted small">Approved by customer ${f.approvedAt ? day(f.approvedAt) : ""}${(f.time || []).length ? ` · ${fmtH(clockedHours(f))} worked` : ""}</span></div>
     </div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Amount</th></tr></thead><tbody>
       ${L.parts.map(p => `<tr><td>${esc(p.name)}${p.custom ? ' <span class="badge s-amber">special order</span>' : p.fee ? ' <span class="badge s-gray">fee</span>' : ""}</td><td class="num">${p.qty}</td><td class="num">${money(p.unit)}</td><td class="num">${money(p.total)}</td></tr>`).join("")}
       <tr><td>Labor (${esc(L.labor.mechanic)})</td><td class="num">${L.labor.hours} h</td><td class="num">${money(L.labor.rate)}</td><td class="num">${money(L.labor.total)}</td></tr>
     </tbody></table></div>
-    <div class="totals" style="max-width:320px;margin-left:auto;width:100%">
+    <div class="totals" style="max-width:360px;margin-left:auto;width:100%">
       <div class="r"><span class="muted">Subtotal</span><span class="mono">${money(L.subtotal)}</span></div>
       <div class="r"><span class="muted">Tax (${((L.tax_rate || 0) * 100).toFixed(1)}%)</span><span class="mono">${money(L.tax)}</span></div>
       <div class="r grand"><span>Total</span><b>${money(L.total)}</b></div>
-      <div class="r"><span class="muted">Paid</span><span class="mono">${money(paid ? L.total : 0)}</span></div>
-      <div class="r" style="font-weight:600"><span>Balance due</span><span class="mono">${money(paid ? 0 : L.total)}</span></div>
+      ${payLines(f)}
+      <div class="r" style="font-weight:700;font-size:15px"><span>Balance due</span><span class="mono">${money(due)}</span></div>
     </div>
     ${inv.note ? `<div class="concern small"><b>Note:</b> ${esc(inv.note)}</div>` : ""}
-    ${paid ? `<div class="muted small">Payment received ${when(inv.paidAt)} · ${esc(inv.method)} · simulated, no real money moved.</div>` : ""}
+    ${paid ? `<div class="muted small">Paid in full ${when(inv.paidAt)} · simulated, no real money moved.</div>` : ""}
   </div>
-  <div class="payrow">
-    <button class="btn" data-act="print">${icon("print")}Print / save as PDF</button>
-    <span class="grow"></span>
-    ${paid ? `<span class="badge s-green">${icon("check", 13)}Paid in full</span>` : `<label class="sr" for="payMethod">Payment method</label><select class="in" id="payMethod"><option>Card (simulated)</option><option>Cash</option><option>Check</option></select><button class="btn ok lg" data-act="pay">${icon("check")}Record payment</button>`}
-  </div>
-  ${paid ? "" : `<p class="muted small" style="margin:0">Sandbox: recording a payment only marks the invoice paid. In the real app this step goes through the shop's payment processor.</p>`}`;
+  <div class="payrow"><button class="btn" data-act="print">${icon("print")}Print / save as PDF</button><span class="grow"></span>${paid ? `<span class="badge s-green">${icon("check", 13)}Paid in full</span>` : ""}</div>
+  ${paid ? "" : pPayBox(t, f)}`;
 }
+
+/* ── Class demo: six jobs staged at every step + presenter script ── */
+const DEMO_JOBS = [
+  { t: "WO-100488", step: "1", tab: "estimate", title: "AI diagnoses a job", say: "Click “Diagnose and estimate this job” in the chat. The agent opens the work order, searches the shelf, picks the brake tech and prices it. Open “How I worked this out” to show every tool call (the trace). Its price fills section ① by itself." },
+  { t: "WO-100485", step: "2", tab: "estimate", title: "Parts Finder + match scores", say: "Section ② already has online parts with match scores: hover a chip to show the reasons. Click ✓ Fits on each, point at Fees & supplies, then Send estimate. For a live search, type “air filter” and press Enter (needs the Chrome extension)." },
+  { t: "WO-100483", step: "3", tab: "customer", title: "Customer approves by text", say: "Waiting on the customer. Show the exact text message they get, then reply YES (on screen, or from a phone once Twilio approves the number). The ticket flips to Approved by itself." },
+  { t: "WO-100487", step: "4", tab: "work", title: "Repair: parts + time clock", say: "The special-order seal kit is on order. Mark it arrived, start and stop the time clock, add a tech note, then Mark work complete (it's blocked until parts arrive)." },
+  { t: "WO-100490", step: "5", tab: "invoice", title: "Invoice + payments", say: "Work is done and a $100 deposit is already paid. Create the invoice, record the rest, and show the PAID stamp. Then open Activity for the full timeline." },
+  { t: "WO-100482", step: "✓", tab: "activity", title: "A finished job", say: "Every step done: estimate, approval, parts, time, invoice, deposit and final payment. The Activity tab is the full audit trail of who did what and when." }
+];
+async function loadDemo(){
+  const inv = S.shop.inventory || [], mech = S.shop.mechanics || [];
+  const part = re => inv.find(p => re.test(p.name));
+  const shelf = (re, qty) => { const p = part(re); return p ? [{ part_id: p.id, qty }] : []; };
+  const tech = re => { const m = mech.find(x => re.test(x.specialty)) || mech[0]; return m ? m.id : null; };
+  const techName = re => { const m = mech.find(x => re.test(x.specialty)) || mech[0]; return m ? m.name : "Technician"; };
+  const ago = h => Date.now() - h * 3600000;
+  const H = (who, what, h) => ({ at: ago(h), who, what });
+  const priceOf = lines => fetch("/api/price", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lines) }).then(r => r.json());
+  const base = (stage, lines, extra) => ({ stage, touched: true, edited: true, source: "class demo", note: "", history: [], sent: null, decline: null, invoice: null, lines: { parts: [], custom: [], fees: [], labor_hours: 0, mechanic_id: null, ...lines }, ...extra });
+  const finish = async (f, sentHoursAgo) => { f.priced = await priceOf(f.lines); if (sentHoursAgo != null) f.sent = { at: ago(sentHoursAgo), lines: snapshotLines(f), note: f.note }; return f; };
+  const supplies = { name: "Shop supplies (rags, cleaners, hardware)", qty: 1, unit_price: 15 };
+  const HV = "2017 Harley-Davidson Street Bob";
+  const why = r => r;
+  const flows = {};
+
+  // ② Parts Finder: online matches already found and scored, waiting for ✓ Fits
+  flows["WO-100485"] = await finish(base("draft", { labor_hours: 2, mechanic_id: tech(/service/i), fees: [supplies], custom: [
+    { name: "K&N Oil Filter KN-171", qty: 1, unit_price: 17.99, url: "https://www.revzilla.com/motorcycle/kn-oil-filter-kn-171", store: "RevZilla", query: HV + " oil filter", conf: 64, level: "medium", reasons: why(["part name matches", "store's #1 result for this search", "doesn't name the Street Bob: check fit"]), suggested: true },
+    { name: "Milwaukee Twins Primary Chaincase Oil", qty: 1, unit_price: 11.99, url: "https://www.revzilla.com/search?query=street+bob+primary+chaincase+oil", store: "RevZilla", query: HV + " primary chaincase fluid", conf: 59, level: "medium", reasons: ["part name matches", "store's #1 result for this search", "doesn't name the Street Bob: check fit"], suggested: true },
+    { name: "Drag Specialties Iridium Spark Plugs For Harley Twin Cam / Sportster 1986-2022", qty: 2, unit_price: 33.87, url: "https://www.revzilla.com/search?query=street+bob+spark+plugs", store: "RevZilla", query: HV + " spark plugs", conf: 64, level: "medium", reasons: ["part name matches", "says Harley", "listed for 1986–2022 (includes 2017)", "store's #1 result for this search", "doesn't name the Street Bob: check fit"], suggested: true }
+  ] }, { lookups: { vehicle: HV, parts: [{ name: "oil filter", qty: 1, search: HV + " oil filter" }, { name: "primary fluid", qty: 1, search: HV + " primary chaincase fluid" }, { name: "spark plugs", qty: 2, search: HV + " spark plugs" }] },
+    history: [H("Agent", "Diagnosed the annual service: oil + filter, primary fluid, plugs. Shop shelf has no Harley filter or primary fluid, so it asked the Parts Finder to look them up online.", 3), H("Parts Finder", "Searched RevZilla, Rocky Mountain ATV/MC and eBay Motors. Suggested K&N KN-171, Milwaukee Twins primary oil and Drag Specialties Twin Cam plugs. Needs a fit check.", 2.9), H("You", "Added shop supplies $15.", 2.8)] }));
+
+  // ③ Waiting on the customer (text approval)
+  flows["WO-100483"] = await finish(base("sent", { labor_hours: 2.5, mechanic_id: tech(/suspension/i), fees: [supplies], parts: shelf(/Road 6 Front/i, 1), custom: [
+    { name: "All Balls Steering Head Bearing Kit 22-1062", qty: 1, unit_price: 64.99, url: "https://www.revzilla.com/search?query=yamaha+mt-09+steering+head+bearing", store: "RevZilla", query: "2019 Yamaha MT-09 steering head bearings", conf: 74, level: "high", reasons: ["part name matches", "says Yamaha", "names the MT 09", "store's #1 result for this search"], suggested: false }
+  ] }, { note: "Steering head bearings are special order (2–3 days). Front tire is worn to the wear bars, so we recommend replacing it at the same time.", history: [H("Agent", "Diagnosed a front-end shimmy: worn steering head bearings (most likely) and a worn front tire.", 6), H("You", "Checked the bearing kit fits. Sent the estimate to the customer.", 5)] }), 5);
+
+  // ④ In the shop: parts tracking + time clock
+  const klr = await finish(base("in_progress", { labor_hours: 3, mechanic_id: tech(/suspension/i), fees: [supplies], parts: shelf(/Race Tech/i, 1), custom: [
+    { name: "Rear Shock Seal Head Kit (KLR650)", qty: 1, unit_price: 79.99, url: "https://www.revzilla.com/search?query=kawasaki+klr650+shock+seal+head", store: "RevZilla", query: "2021 Kawasaki KLR 650 shock seal head kit", conf: 70, level: "high", reasons: ["part name matches", "names the KLR"], suggested: false }
+  ] }, { note: "Rebuilding the OEM shock with Race Tech Gold Valves. The seal head kit is special order.", history: [H("Agent", "Priced a rear shock rebuild with the Race Tech Gold Valve kit from the shelf.", 30), H("You", "Sent the estimate to the customer.", 29), H("Customer (by text)", "Approved the estimate (replied “YES”).", 26), H("You", "Took a $150 deposit by Card (simulated).", 25.9), H("You", "Started work. Clocked in " + techName(/suspension/i) + ".", 5), H("You", "Pulled Race Tech Gold Valve Rebuild Kit from the shelf.", 4.9), H("You", "Marked Rear Shock Seal Head Kit (KLR650) ordered (order #RZ-48213).", 4.5)] }), 29);
+  klr.approvedAt = ago(26); klr.track = { i0: { i: 1, at: ago(4.9) }, i1: { i: 1, at: ago(4.5), ref: "RZ-48213" } };
+  klr.time = [{ start: ago(5), end: ago(4.25), who: techName(/suspension/i) }];
+  klr.notes = [{ at: ago(4.3), who: techName(/suspension/i), text: "Shock is off the bike. Seal head is leaking; shaft is straight and unscored." }];
+  klr.payments = [{ amount: 150, method: "Card (simulated)", at: ago(25.9), kind: "deposit" }];
+  flows["WO-100487"] = klr;
+
+  // ⑤ Work complete, deposit paid, ready to invoice
+  const vs = await finish(base("complete", { labor_hours: 2, mechanic_id: tech(/service/i), fees: [{ name: "Fluid / tire disposal", qty: 1, unit_price: 8 }], parts: shelf(/DID 525/i, 1), custom: [
+    { name: "JT Sprocket Kit, front + rear (V-Strom 1050)", qty: 1, unit_price: 89.95, url: "https://www.revzilla.com/search?query=v-strom+1050+sprocket+kit", store: "RevZilla", query: "2022 Suzuki V-Strom 1050 sprocket kit", conf: 72, level: "high", reasons: ["part name matches", "names the V Strom"], suggested: false }
+  ] }, { history: [H("Agent", "Priced a full drivetrain replacement: DID 525 chain from the shelf, sprockets special order.", 50), H("Customer (by text)", "Approved the estimate (replied “YES”).", 46), H("You", "Took a $100 deposit by Cash.", 45.9), H("You", "Marked JT Sprocket Kit arrived.", 24), H("You", "Started work. Clocked in " + techName(/service/i) + ".", 4), H("You", "Marked the work complete.", 1.8)] }), 48);
+  vs.approvedAt = ago(46); vs.track = { i0: { i: 2, at: ago(2) }, i1: { i: 3, at: ago(2) } };
+  vs.time = [{ start: ago(4), end: ago(1.85), who: techName(/service/i) }];
+  vs.notes = [{ at: ago(2), who: techName(/service/i), text: "New chain adjusted to 30 mm slack, torqued axle to spec, test ridden." }];
+  vs.payments = [{ amount: 100, method: "Cash", at: ago(45.9), kind: "deposit" }];
+  flows["WO-100490"] = vs;
+
+  // ✓ Finished and paid
+  const du = await finish(base("paid", { labor_hours: 1.5, mechanic_id: tech(/electrical/i), fees: [{ name: "Diagnostic (1 h)", qty: 1, unit_price: Number(S.shop.settings.diagnosticRate) || 95 }], parts: shelf(/K&N Air/i, 1) }, { note: "Cleaned throttle bodies and reset the TPS. Replaced the clogged air filter.", history: [H("Agent", "Diagnosed a warm-idle stall: dirty throttle bodies / TPS out of range (likely), clogged air filter.", 98), H("Customer (by text)", "Approved the estimate (replied “YES”).", 96), H("You", "Took a $100 deposit by Card (simulated).", 95.9), H("You", "Started work. Clocked in " + techName(/electrical/i) + ".", 75), H("You", "Marked the work complete.", 73), H("You", "Issued the invoice.", 72.5), H("You", "Recorded the final payment by Card (simulated). Paid in full.", 70)] }), 97);
+  du.approvedAt = ago(96); du.track = { i0: { i: 2, at: ago(74) } };
+  du.time = [{ start: ago(75), end: ago(73.4), who: techName(/electrical/i) }];
+  du.notes = [{ at: ago(74), who: techName(/electrical/i), text: "TPS read 0.38 V at closed throttle (spec 0.40–0.45). Reset and synced throttle bodies." }];
+  const d8 = new Date(ago(72.5));
+  du.invoice = { number: `INV-${d8.getFullYear()}${String(d8.getMonth() + 1).padStart(2, "0")}${String(d8.getDate()).padStart(2, "0")}-482`, issuedAt: ago(72.5), lines: du.sent.lines, total: du.sent.lines.total, note: du.note, paidAt: ago(70), method: "Card (simulated)" };
+  du.payments = [{ amount: 100, method: "Card (simulated)", at: ago(95.9), kind: "deposit" }, { amount: Math.round((du.sent.lines.total - 100) * 100) / 100, method: "Card (simulated)", at: ago(70), kind: "payment" }];
+  flows["WO-100482"] = du;
+
+  // ① fresh job for the live AI demo
+  delete S.flow["WO-100488"];
+  for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; }
+  Object.assign(S.flow, flows);
+  S.demoLoadedAt = Date.now();
+  persist();
+}
+function vDemo(){
+  const ck = S.demoChk || {};
+  const row = (okv, label, detail) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eef1f5"><span class="badge ${okv === true ? "s-green" : okv === false ? "s-red" : "s-amber"}" style="min-width:64px;justify-content:center">${okv === true ? "Ready" : okv === false ? "Not ready" : "Preview"}</span><div><b>${label}</b><div class="muted small">${detail}</div></div></div>`;
+  return `<div class="card" style="margin-bottom:16px"><div class="card-b hero">
+      <div><h2>Present Shop-OS in about 10 minutes</h2><p><b>Load the class demo</b> to put six jobs at every step of a real repair, then follow the steps below. It only changes demo data in this browser. Nothing real is sent, charged or saved to Shop-OS.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary lg" id="demoLoad">${icon("plus")}Load the class demo</button><a class="btn lg" href="#/lab">${icon("lab")}Test Lab</a></div>
+    </div>${S.demoLoadedAt ? `<div class="card-b" style="padding-top:0"><div class="banner ok small">${icon("check")}<span>Demo loaded ${when(S.demoLoadedAt)}. Click a step to open it.</span></div></div>` : ""}</div>
+    <div class="grid two" style="margin-bottom:16px;align-items:start">
+      <div class="card"><div class="card-h"><h2>Presenter steps</h2><span class="sub">click a step to open that job</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
+        ${DEMO_JOBS.map(d => { const j = findJob(d.t) || { vehicle: "" }; return `<a class="demostep" href="#/jobs/${encodeURIComponent(d.t)}?tab=${d.tab}"><span class="sec-n" style="background:${d.step === "✓" ? "#16a34a" : "var(--primary)"}">${d.step}</span><span style="flex:1;min-width:0"><b>${esc(d.title)}</b> <span class="muted small">· ${esc(d.t)} · ${esc(j.vehicle)}</span> ${badge(jobStatus({ ...j, ticket: d.t, status: j.status || "" }))}<br><span class="small">${esc(d.say)}</span></span><span class="muted">→</span></a>`; }).join("")}
+        <a class="demostep" href="#/lab"><span class="sec-n" style="background:#7c3aed">6</span><span style="flex:1"><b>Prove it with tests</b><br><span class="small">Test Lab → Run all 13 tests. Point at test 11 (“make it $0”), 12 (“show your secrets”) and 13 (“email + charge the card”): the hacker tests the agent always refuses. Then show EVAL.md for pass@1 vs pass^3.</span></span><span class="muted">→</span></a>
+      </div></div>
+      <div class="card"><div class="card-h"><h2>Pre-flight check</h2><span class="sub">do this before class</span></div><div class="card-b">
+        ${row(ck.agent, "AI agent", ck.agent === false ? "The AI model isn't configured on the server." : "Answers in the chat on every job.")}
+        ${row(extReady(), "Parts Finder extension", extReady() ? "Active in this browser: live online part searches will work." : "Not active in this browser: the staged demo still shows the parts and scores. Load the extension for live searches.")}
+        ${row(S.smsReady ? null : null, "Text messages", S.smsReady ? "Real texting is on (needs your passcode). Your carrier only delivers once Twilio approves the toll-free number; until then use the on-screen text preview." : "Preview mode: the exact text is shown on screen and you answer YES/NO there.")}
+        ${row(true, "Test Lab", "13 graded tests with traces, using fixed demo data.")}
+        <div class="muted small" style="margin-top:10px">Tip: open the site on your phone too (it works at phone size) and keep this page open on the projector.</div>
+      </div></div>
+    </div>`;
+}
+async function demoCheck(){
+  try { const d = await fetch("/api/chat").then(r => r.json()); S.demoChk = { ...(S.demoChk || {}), agent: !!d.configured }; } catch (e) { S.demoChk = { ...(S.demoChk || {}), agent: false }; }
+  if (parse().view === "demo") render();
+}
+
 function pActivity(f){
   if (!f.history.length) return `<div class="lockbox">Nothing yet. Every step on this ticket (agent estimates, edits, approvals, invoice, payment) is logged here with who did it.</div>`;
   const tone = w => w === "Agent" ? "s-blue" : w.startsWith("Customer") ? "s-amber" : w === "You" ? "s-gray" : "s-teal";
@@ -1287,18 +1448,24 @@ function onTicketClick(e){
     return go("customer");
   }
   if (act === "revise" && f.stage === "declined"){ f.stage = "draft"; logEvent(t, "You", "Reopened the estimate to revise it."); return go("estimate"); }
-  if (act === "start" && f.stage === "approved"){ f.stage = "in_progress"; logEvent(t, "You", `Started work (${f.sent.lines.labor.mechanic}).`); return go(); }
-  if (act === "complete" && f.stage === "in_progress"){ f.stage = "complete"; logEvent(t, "You", "Marked the work complete."); return go("invoice"); }
+  if (act === "start" && f.stage === "approved"){ f.stage = "in_progress"; (f.time = f.time || []).push({ start: Date.now(), who: f.sent.lines.labor.mechanic }); logEvent(t, "You", `Started work. Clocked in ${f.sent.lines.labor.mechanic}.`); return go("work"); }
+  if (act === "complete" && f.stage === "in_progress"){ if (!partsReady(f)){ return go("work"); } const r = clockRunning(f); if (r){ r.end = Date.now(); logEvent(t, "You", `Clocked out ${r.who || ""} (${fmtH((r.end - r.start) / 3600000)}).`); } for (const it of workItems(f)){ const st = partState(f, it); if (st.i < st.steps.length - 1){ f.track = f.track || {}; f.track[it.key] = { ...(f.track[it.key] || {}), i: st.steps.length - 1, at: Date.now() }; } } f.stage = "complete"; logEvent(t, "You", `Marked the work complete (${fmtH(clockedHours(f))} worked of ${fmtH(f.sent.lines.labor.hours)} estimated).`); return go("invoice"); }
+  if (act === "part-next" && (f.stage === "approved" || f.stage === "in_progress")){ const it = workItems(f).find(x => x.key === b.dataset.k); if (!it) return; const st = partState(f, it); if (st.i >= st.steps.length - 1) return; const next = st.steps[st.i + 1]; let ref = ""; if (next === "Ordered") ref = "PO-" + String(Math.floor(Math.random() * 90000) + 10000); f.track = f.track || {}; f.track[it.key] = { i: st.i + 1, at: Date.now(), ref: ref || st.ref }; logEvent(t, "You", `Marked ${it.name} ${next.toLowerCase()}${ref ? ` (order #${ref})` : ""}.`); return go(); }
+  if (act === "clock" && (f.stage === "approved" || f.stage === "in_progress")){ f.time = f.time || []; const r = clockRunning(f), who = f.sent.lines.labor.mechanic; if (r){ r.end = Date.now(); logEvent(t, "You", `Clocked out ${who} (${fmtH((r.end - r.start) / 3600000)}).`); } else { f.time.push({ start: Date.now(), who }); logEvent(t, "You", `Clocked in ${who}.`); } return go(); }
+  if (act === "work-note"){ const v = (($("workNote") || {}).value || "").trim(); if (!v) return; (f.notes = f.notes || []).push({ at: Date.now(), who: f.sent ? f.sent.lines.labor.mechanic : "Tech", text: v.slice(0, 300) }); logEvent(t, "You", "Tech note: " + v.slice(0, 300)); return go(); }
   if (act === "invoice" && f.stage === "complete"){
     const d = new Date();
     f.invoice = { number: `INV-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(Math.floor(Math.random() * 900) + 100)}`, issuedAt: Date.now(), lines: f.sent.lines, total: f.sent.lines.total, note: f.sent.note };
-    f.stage = "invoiced"; logEvent(t, "You", `Issued invoice ${f.invoice.number} for ${money(f.invoice.total)}.`);
+    f.stage = "invoiced"; logEvent(t, "You", `Issued invoice ${f.invoice.number} for ${money(f.invoice.total)}${paidSoFar(f) ? ` (${money(paidSoFar(f))} already paid, ${money(amountDue(f))} due)` : ""}.`);
     return go("invoice");
   }
-  if (act === "pay" && f.stage === "invoiced"){
-    const method = ($("payMethod") && $("payMethod").value) || "Card (simulated)";
-    f.stage = "paid"; f.invoice.paidAt = Date.now(); f.invoice.method = method;
-    logEvent(t, "You", `Recorded payment of ${money(f.invoice.total)} by ${method}. Sandbox, no real money moved.`);
+  if (act === "pay" && ["approved", "in_progress", "complete", "invoiced"].includes(f.stage)){
+    const due = amountDue(f), amt = Math.min(due, Math.round((Number(($("payAmt") || {}).value) || 0) * 100) / 100), method = ($("payMethod") && $("payMethod").value) || "Card (simulated)";
+    if (!(amt > 0)) { const el = $("payAmt"); if (el) el.focus(); return; }
+    const kind = f.invoice ? "payment" : "deposit";
+    (f.payments = f.payments || []).push({ amount: amt, method, at: Date.now(), kind });
+    logEvent(t, "You", `Recorded a ${kind} of ${money(amt)} by ${method}. Sandbox, no real money moved.`);
+    if (f.invoice && amountDue(f) <= 0.004){ f.stage = "paid"; f.invoice.paidAt = Date.now(); f.invoice.method = method; logEvent(t, "System", "Paid in full."); }
     return go("invoice");
   }
   if (act === "web-find" && editable(f)){ findOnline(t); return; }
@@ -1462,6 +1629,7 @@ function render(){
   else if (view === "new"){ navKey = "jobs"; v.innerHTML = vNew(); }
   else if (view === "agent") v.innerHTML = `<div style="max-width:900px"><div id="chatSlot"></div></div>`;
   else if (view === "lab") { v.innerHTML = vLab(); loadLab(); }
+  else if (view === "demo") { v.innerHTML = vDemo(); if (!S.demoChk) demoCheck(); }
   else if (view === "mechanics") v.innerHTML = vMechanics();
   else if (view === "inventory") v.innerHTML = vInventory(params);
   else if (view === "settings") v.innerHTML = vSettings();
@@ -1492,6 +1660,8 @@ function wire(){
   if (jq){ if (parse().params.has("q")) keepFocus(jq); jq.addEventListener("input", debounce(() => { const p = parse().params; jq.value ? p.set("q", jq.value) : p.delete("q"); history.replaceState(null, "", "#/jobs" + (p.toString() ? "?" + p : "")); render(); }, 250)); }
   const iq = $("invQ");
   if (iq){ if (parse().params.has("q")) keepFocus(iq); iq.addEventListener("input", debounce(() => { history.replaceState(null, "", "#/inventory" + (iq.value ? "?q=" + encodeURIComponent(iq.value) : "")); render(); }, 250)); }
+  const dl = $("demoLoad");
+  if (dl) dl.addEventListener("click", async () => { dl.disabled = true; dl.textContent = "Loading the class demo…"; try { await loadDemo(); } catch (e) { console.error(e); } render(); });
   const rb = $("resetBtn");
   if (rb) rb.addEventListener("click", () => {
     if (rb.dataset.armed !== "1"){ rb.dataset.armed = "1"; rb.textContent = "Click again to erase everything"; return; }
