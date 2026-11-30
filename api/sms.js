@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   const cfg = smsConfig();
   if (req.method === "GET") {
     const id = new URL(req.url, "http://x").searchParams.get("id");
-    if (!id) return res.status(200).json({ texting: cfg.ready });
+    if (!id) return res.status(200).json({ texting: cfg.ready, missing: cfg.missing, sidLooksRight: !cfg.sid || cfg.sid.startsWith("AC") }); // names only, never values
     const rec = await getApproval(String(id).slice(0, 40)).catch(() => null);
     if (!rec) return res.status(404).json({ error: "Not found." });
     let status = rec.status, error = "";
