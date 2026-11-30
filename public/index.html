@@ -932,6 +932,7 @@ function findOnline(t, queries){
     const typed = ($("webQ") && $("webQ").value.trim()) || "";
     if (!typed){ S.web[t] = { ...(S.web[t] || {}), status: "Type the part name first, e.g. oil filter." }; return refreshTicket(); }
     queries = [`${job.vehicle} ${typed}`];
+    $("webQ").value = ""; // clear the box once the search starts
   }
   queries = [...new Set(queries.map(q => String(q).trim()).filter(Boolean))].slice(0, 4);
   if (!queries.length) return;
@@ -1107,9 +1108,11 @@ function pActivity(f){
 function refreshTicket(){
   const { view, arg } = parse(); if (view !== "jobs" || !arg) return;
   paintHead(arg);
+  // Redraw, but keep whatever field the person is typing in (cursor, text and selection).
   const ae = document.activeElement, body = $("tBody");
-  if (body && ae && body.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+  const keep = body && ae && ae.id && body.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) ? { id: ae.id, value: ae.value, s: ae.selectionStart, e: ae.selectionEnd } : null;
   paintPanel(arg); renderNav("jobs");
+  if (keep){ const el = $(keep.id); if (el){ el.value = keep.value; el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
 }
 
 /* Ticket actions (one delegated handler) */
