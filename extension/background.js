@@ -86,7 +86,7 @@ function extractProducts() {
   if (/captcha|are you a robot|not a robot|unusual traffic|verify you are human|access denied|pardon our interruption/.test(head)) return { blocked: true, items: [] };
   const items = [], seen = new Set();
   const push = (name, price, url, sku) => {
-    name = String(name || "").replace(/\s+/g, " ").trim();
+    name = String(name || "").replace(/opens in a new (window|tab)( or (tab|window|ta\S*))?/gi, " ").replace(/^\s*(new listing|sponsored)\s*/i, "").replace(/\s+/g, " ").trim();
     if (name.length < 8 || !(price > 0) || price > 20000) return;
     const key = name.slice(0, 50).toLowerCase() + "|" + price;
     if (seen.has(key)) return;

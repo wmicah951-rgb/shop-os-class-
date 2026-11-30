@@ -1132,6 +1132,10 @@ function confidenceOf(name, query, vehicle, rank){
 }
 const LEVEL_LABEL = { high: "High match", medium: "Medium match", low: "Low match" };
 const confChip = o => o && o.level && o.level !== "none" ? `<span class="conf conf-${o.level}" title="${esc((o.reasons || []).join(" · "))}">${LEVEL_LABEL[o.level]} · ${o.conf}%</span>` : "";
+/** Store listing names carry screen-reader text ("Opens in a new window or tab"), "New Listing", "Sponsored"... */
+function cleanListingName(n){
+  return String(n || "").replace(/opens in a new (window|tab)( or (tab|window|ta\S*))?/gi, " ").replace(/^\s*(new listing|sponsored|shop on ebay)\s*/i, "").replace(/[\s…]+$/g, "").replace(/\s+/g, " ").trim();
+}
 /** Group store results by searched part: relevant listings only, sorted by confidence, then store rank, then price. */
 function partGroups(t){
   const w = S.web[t], job = findJob(t) || { vehicle: "" };
@@ -1139,9 +1143,12 @@ function partGroups(t){
   return [...new Set(w.results.map(r => r.query))].map(q => {
     const options = [];
     w.results.filter(r => r.query === q).forEach(r => (r.items || []).forEach((it, rank) => {
-      const m = confidenceOf(it.name, q, job.vehicle, rank);
-      if (m.conf > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, store: r.store, rank, ...m });
+      const name = cleanListingName(it.name), m = confidenceOf(name, q, job.vehicle, rank);
+      if (m.conf > 0 && name.length >= 8 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, name, store: r.store, rank, ...m });
     }));
+    // a price far below the others for the same part is a misread (shipping, a bid, an accessory): drop it
+    const prices = options.map(o => o.price).sort((a, b) => a - b), median = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
+    if (options.length >= 3) for (let i = options.length - 1; i >= 0; i--) if (options[i].price < median * 0.3) options.splice(i, 1);
     options.sort((a, b) => b.conf - a.conf || a.rank - b.rank || a.price - b.price);
     return { query: q, part: partWordsOf(q, job.vehicle).join(" ") || q, options: options.slice(0, 5), searches: w.results.filter(r => r.query === q), blocked: w.results.filter(r => r.query === q && r.blocked).map(r => r.store) };
   });
@@ -1164,6 +1171,7 @@ function autoFill(t){
   return n;
 }
 function pWebParts(t, f, ed){
+  (f.lines.custom || []).forEach(c => { const n = cleanListingName(c.name); if (n && n !== c.name) c.name = n; });
   const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [], groups = partGroups(t);
   let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>. Shop-OS searches online parts stores for <b>that exact part on a ${esc(job.vehicle)}</b>, scores every listing, and fills in the best match. Check it fits, then click <b>✓ Fits</b>.</p>`;
   if (ed){
