@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612011700">
+<meta name="app-version" content="202612011800">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1453,11 +1453,11 @@ function partGroups(t){
     }
     const top = options.filter(o => o.conf >= 70 && o.pn), brands = {};
     for (const o of top){ const b = (o.name.split(" ")[0] || "").toLowerCase(); (brands[b] = brands[b] || new Set()).add(root(o.pn.replace(/-/g, ""))); }
-    const disagree = Object.entries(brands).filter(([, set]) => set.size > 1).map(([b]) => b);
+    const disagree = Object.entries(brands).filter(([, set]) => set.size > 1).map(([b]) => ({ brand: b, pns: [...new Set(top.filter(o => (o.name.split(" ")[0] || "").toLowerCase() === b).map(o => o.pn))] }));
     // best match first; near-ties (within 5 points) go to the faster one
     const sp = o => speedScore(o.speed);
     options.sort((a, b) => (Math.abs(b.conf - a.conf) > 5 ? b.conf - a.conf : 0) || sp(a) - sp(b) || b.conf - a.conf || a.rank - b.rank || a.price - b.price);
-    const ok = options.filter(o => o.conf >= 45);
+    const strong = options.filter(o => o.conf >= 70), ok = strong.length ? strong : options.filter(o => o.conf >= 45);
     const fastest = ok.filter(o => o.speed).sort((a, b) => sp(a) - sp(b) || a.price - b.price)[0] || null;
     const cheapest = ok.slice().sort((a, b) => a.price - b.price)[0] || null;
     const shown = options.slice(0, 5);
@@ -1477,7 +1477,8 @@ function verifyQueries(t){
     const best = g.options.find(o => o.conf >= 45 && o.pn && !o.local);
     if (!best) continue;
     const brand = (/^[A-Za-z][A-Za-z&'-]{1,14}$/.test(best.name.split(" ")[0]) && !/^(new|oem|for|genuine|the|front|rear|set|pair|kit)$/i.test(best.name.split(" ")[0])) ? best.name.split(" ")[0] : "";
-    out[(brand + " " + best.pn).trim()] = g.query;
+    const written = best.name.split(/[\s,()\/]+/).map(x => x.replace(/^#/, "")).find(x => x.toUpperCase().replace(/-/g, "") === best.pn) || best.pn;
+    out[(brand + " " + written).trim()] = g.query;
   }
   return out;
 }
@@ -1524,7 +1525,7 @@ function pWebParts(t, f, ed){
     if (quick) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0">${quick}</div>`;
     if (localNoteOf(g) && !g.checkedLocal.length) h += `<div class="small muted" style="padding:6px 12px 0">${esc(localNoteOf(g))}</div>`;
     else if (g.options.some(o => o.speed && o.speed.pickup)) { const o = originInfo(); h += `<div class="small muted" style="padding:6px 12px 0">${o ? `Distances are approximate, from ${esc(o.text)} (${esc(o.from)}). <a href="#/settings">Change</a>` : `<a href="#/settings">Set your shop's ZIP</a> to see miles and drive time to each pickup store.`}</div>`; }
-    if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree.</b> Top matches from the same brand list different part numbers. Check the service manual or the OEM parts diagram before ordering.</span></div>`;
+    if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree:</b> \${g.disagree.map(d => esc(d.brand.toUpperCase()) + " " + d.pns.map(esc).join(" vs ")).join("; ")}. Strong matches list different part numbers, so check the service manual or the OEM parts diagram before ordering.</span></div>`;
     if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)}${esc(tripText(g.fastest.speed))} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
     if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
     else h += g.options.map((o, oi) => {

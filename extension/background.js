@@ -15,7 +15,7 @@ const STORES = [
   { id: "partzilla", group: "online", name: "Partzilla (OEM)", url: q => `https://www.partzilla.com/search?q=${encodeURIComponent(q)}` },
   { id: "motosport", group: "online", name: "MotoSport", url: q => `https://www.motosport.com/search?textsearch=${encodeURIComponent(q)}` },
   { id: "cyclegear", group: "online", name: "Cycle Gear", url: q => `https://www.cyclegear.com/search?query=${encodeURIComponent(q)}` },
-  { id: "denniskirk", group: "online", name: "Dennis Kirk", url: q => `https://www.denniskirk.com/search.html?query=${encodeURIComponent(q)}` },
+  { id: "denniskirk", group: "online", name: "Dennis Kirk", url: q => `https://www.denniskirk.com/search?query=${encodeURIComponent(q)}` },
   { id: "amazon", group: "online", name: "Amazon", url: q => `https://www.amazon.com/s?k=${encodeURIComponent(q)}` },
   { id: "autozone", group: "local", name: "AutoZone", url: q => `https://www.autozone.com/searchresult?searchText=${encodeURIComponent(q)}` },
   { id: "oreilly", group: "local", name: "O'Reilly Auto Parts", url: q => `https://www.oreillyauto.com/search?q=${encodeURIComponent(q)}` },
@@ -184,7 +184,7 @@ function extractProducts() {
   const AVAIL = /(\(?\d{1,3}(?:\.\d)? ?mi(?:les)?\)? away|pick ?up (?:today|tomorrow|in store|by [^|]{0,25}|at [^|]{0,45}|available[^|]{0,30})|in stock at [^|]{0,45}|ready (?:for pickup )?(?:today|tomorrow|in [^|]{0,20})|same[- ]day (?:delivery|pickup)[^|]{0,30}|free next day delivery[^|]{0,20}|(?:arrives|deliver(?:y|ed)? by|delivery by|get it(?: by)?)[^|]{0,30}|ships? (?:today|tomorrow|in [^|]{0,15}))/gi;
   const cardInfo = card => {
     if (!card) return { avail: [], partNo: "" };
-    const t = flat(card.innerText).slice(0, 900);
+    const t = flat(card.innerText).slice(0, card === document.body || card.tagName === "MAIN" ? 6000 : 900);
     const avail = [...new Set((t.match(AVAIL) || []).map(x => x.trim().replace(/\s*\|.*$/, "")))].slice(0, 3);
     const pn = PN.exec(t);
     return { avail, partNo: pn ? pn[1].replace(/[.\/-]+$/, "") : "", text: t };
@@ -204,12 +204,30 @@ function extractProducts() {
     name = String(name || "").replace(/opens in a new (window|tab)( or (tab|window|ta\S*))?/gi, " ").replace(/^\s*(new listing|sponsored)\s*/i, "")
       .replace(/\$\s?\d[\d,]*(\.\d{2})?(\s*-\s*\$\s?\d[\d,]*(\.\d{2})?)?/g, " ").replace(/\s+/g, " ").trim();
     if (name.length < 8 || !(price > 0) || price > 20000) return;
+    if (/^(check other stores|typical|list price|was |save |see (all|more|details|options)|view (details|all|cart)|compare|add to|shop on ebay|sponsored|\d+ year|limited warranty|free (shipping|delivery|pickup)|ships|pick ?up|in stock|out of stock|more (buying )?options|similar|related)/i.test(name) || /warranty$|30-day low|price history/i.test(name)) return;
     const key = name.slice(0, 50).toLowerCase() + "|" + price;
     if (seen.has(key)) return;
     seen.add(key);
     info = info || {};
     items.push({ name: name.slice(0, 140), price: Math.round(price * 100) / 100, url: String(url || location.href).slice(0, 500), sku: sku ? String(sku).slice(0, 60) : "", partNo: String(info.partNo || "").slice(0, 30), avail: info.avail || [] });
   };
+  // 0) The store jumped straight to ONE product page (AutoZone, O'Reilly, Walmart do this for an exact part number):
+  //    read the title, price, part number and pickup box from the whole page.
+  const h1 = document.querySelector("h1");
+  if (h1 && /\/(p|dp|ip|itm|detail|details|product|products)\//i.test(location.pathname)) {
+    const main = flat((document.querySelector("main") || document.body).innerText).slice(0, 6000);
+    let price = 0, pname = h1.innerText.trim(), mpn = "";
+    for (const sc of document.querySelectorAll('script[type="application/ld+json"]')) { try { for (const n of [].concat(JSON.parse(sc.textContent))) { if (n && /Product/.test(String(n["@type"]))) { const o = [].concat(n.offers || [])[0] || {}; price = price || Number(o.price || o.lowPrice) || 0; mpn = mpn || n.mpn || ""; pname = pname || n.name; } } } catch {} }
+    if (!price) { const m = document.querySelector('[itemprop="price"]'); price = m ? Number(m.getAttribute("content") || m.textContent.replace(/[^\d.]/g, "")) || 0 : 0; }
+    if (!price) price = priceIn(main);
+    const info = cardInfo(document.querySelector("main") || document.body);
+    push(pname, price, location.href, mpn, { partNo: mpn || info.partNo, avail: info.avail });
+    if (items.length) {
+      const storeLine = (/(?:my store|your store|pick ?up at|shopping at)[:\s|]*([^|\n]{6,60})/i.exec(flat(bodyText.slice(0, 4000))) || [])[1] || "";
+      const zm = /\b([A-Z][A-Za-z.' -]{2,30}),\s*(?:[A-Z]{2}\s+)?(\d{5})\b/.exec(bodyText.slice(0, 2500));
+      return { blocked: false, notFound: false, noResults: false, items, title: document.title, storeLine: storeLine.trim(), nearZip: zm ? zm[2] : "", productPage: true };
+    }
+  }
   // 1) Structured data (schema.org Product / ItemList) when the store provides it.
   for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
@@ -255,7 +273,7 @@ function extractProducts() {
   // the store's own "your store" line (e.g. "232 Ralph D Abernathy Blvd · OPEN until 9:00 PM") for pickup stores
   const storeLine = (/(?:my store|your store|pick ?up at|shopping at)[:\s|]*([^|\n]{6,60})/i.exec(flat(bodyText.slice(0, 4000))) || [])[1] || "";
   // the area the store site thinks this browser is in ("Atlanta, 30310"): used as the default spot for pickup distances
-  const zm = /([A-Z][A-Za-z.' -]{2,30}),\s*(?:[A-Z]{2}\s+)?(\d{5})/.exec(bodyText.slice(0, 2500));
+  const zm = /\b([A-Z][A-Za-z.' -]{2,30}),\s*(?:[A-Z]{2}\s+)?(\d{5})\b/.exec(bodyText.slice(0, 2500));
   return { blocked: false, notFound, noResults: noResults && !items.length, items: items.slice(0, 10), title: document.title, storeLine: storeLine.trim(), nearZip: zm ? zm[2] : "" };
 }
 
