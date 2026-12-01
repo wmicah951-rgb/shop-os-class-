@@ -44,8 +44,8 @@ async function enabledStores() {
   return enabled;
 }
 
-async function lookup({ ticket, vehicle, queries, requestId, storeGroup }, appTab) {
-  const enabled = await enabledStores();
+async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStores }, appTab) {
+  const enabled = allStores ? STORES.map(s => s.id) : await enabledStores(); // allStores: the "Test all stores" check in Shop-OS Settings
   const stores = STORES.filter(s => enabled.includes(s.id) && (!storeGroup || s.group === storeGroup));
   const qs = [...new Set((queries || []).map(q => String(q).trim()).filter(Boolean))].slice(0, MAX_QUERIES);
   if (!stores.length || !qs.length) {
@@ -90,7 +90,7 @@ async function searchOne(tabId, store, q) {
         if (again.items.length || again.blocked) { result = again; base.url = (await chrome.tabs.get(tabId)).url || base.url; base.viaSearchBox = true; }
       }
     }
-    return { ...base, items: result.items || [], blocked: !!result.blocked, notFound: !!result.notFound && !(result.items || []).length, storeLine: result.storeLine || "" };
+    return { ...base, items: result.items || [], blocked: !!result.blocked, notFound: !!result.notFound && !(result.items || []).length, storeLine: result.storeLine || "", nearZip: result.nearZip || "" };
   } catch (e) {
     return { ...base, items: [], error: String(e && e.message || e) };
   }
@@ -163,7 +163,7 @@ function extractProducts() {
     return 0;
   };
   const PN = /(?:mfr\.?\s*part|manufacturer part|part|mpn|model|item|line)\s*(?:#|no\.?|number)\s*:?\s*\|?\s*([A-Z0-9][A-Z0-9\-\/.]{2,24})/i;
-  const AVAIL = /(pick ?up (?:today|tomorrow|in store|by [^|]{0,25}|at [^|]{0,45}|available[^|]{0,30})|in stock at [^|]{0,45}|ready (?:for pickup )?(?:today|tomorrow|in [^|]{0,20})|same[- ]day (?:delivery|pickup)[^|]{0,30}|free next day delivery[^|]{0,20}|(?:arrives|deliver(?:y|ed)? by|delivery by|get it(?: by)?)[^|]{0,30}|ships? (?:today|tomorrow|in [^|]{0,15}))/gi;
+  const AVAIL = /(\(?\d{1,3}(?:\.\d)? ?mi(?:les)?\)? away|pick ?up (?:today|tomorrow|in store|by [^|]{0,25}|at [^|]{0,45}|available[^|]{0,30})|in stock at [^|]{0,45}|ready (?:for pickup )?(?:today|tomorrow|in [^|]{0,20})|same[- ]day (?:delivery|pickup)[^|]{0,30}|free next day delivery[^|]{0,20}|(?:arrives|deliver(?:y|ed)? by|delivery by|get it(?: by)?)[^|]{0,30}|ships? (?:today|tomorrow|in [^|]{0,15}))/gi;
   const cardInfo = card => {
     if (!card) return { avail: [], partNo: "" };
     const t = flat(card.innerText).slice(0, 900);
@@ -236,7 +236,9 @@ function extractProducts() {
   }
   // the store's own "your store" line (e.g. "232 Ralph D Abernathy Blvd · OPEN until 9:00 PM") for pickup stores
   const storeLine = (/(?:my store|your store|pick ?up at|shopping at)[:\s|]*([^|\n]{6,60})/i.exec(flat(bodyText.slice(0, 4000))) || [])[1] || "";
-  return { blocked: false, notFound, noResults: noResults && !items.length, items: items.slice(0, 10), title: document.title, storeLine: storeLine.trim() };
+  // the area the store site thinks this browser is in ("Atlanta, 30310"): used as the default spot for pickup distances
+  const zm = /([A-Z][A-Za-z.' -]{2,30}),\s*(?:[A-Z]{2}\s+)?(\d{5})/.exec(bodyText.slice(0, 2500));
+  return { blocked: false, notFound, noResults: noResults && !items.length, items: items.slice(0, 10), title: document.title, storeLine: storeLine.trim(), nearZip: zm ? zm[2] : "" };
 }
 
 // ---------- "Add from link": read one product page the person pasted, then close the tab ----------

@@ -8,8 +8,8 @@ window.addEventListener("message", e => {
     return;
   }
   if (e.source !== window || !e.data || e.data.type !== "SHOPOS_LOOKUP") return;
-  const { ticket, vehicle, queries, requestId } = e.data;
-  chrome.runtime.sendMessage({ type: "LOOKUP", ticket, vehicle, queries, requestId });
+  const { ticket, vehicle, queries, requestId, storeGroup, allStores } = e.data;
+  chrome.runtime.sendMessage({ type: "LOOKUP", ticket, vehicle, queries, requestId, storeGroup: storeGroup === "local" || storeGroup === "online" ? storeGroup : "", allStores: allStores === true });
 });
 
 chrome.runtime.onMessage.addListener(msg => {

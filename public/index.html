@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612011300">
+<meta name="app-version" content="202612011500">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -419,14 +419,15 @@ const icon = (n, size) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"
 const paintIcons = root => root.querySelectorAll("[data-i]").forEach(el => { el.outerHTML = icon(el.dataset.i); });
 
 const NAV = [["dashboard","Dashboard"],["jobs","Jobs"],["invoices","Invoices"],["clients","Clients"],["vehicles","Vehicles"],["calendar","Calendar"],["schedule","Schedule"],["mechanics","Mechanics"],["inventory","Inventory"],["reports","Reports"],["settings","Settings"]];
-const LOCK_INFO = {
+const LOCK_INFO_OLD = {
   clients: ["Clients", "customer names, phone numbers, emails and visit history"],
   vehicles: ["Vehicles", "every customer vehicle with VIN, mileage and service history"],
   calendar: ["Calendar", "drop-offs, pickups and appointments by day"],
   schedule: ["Schedule", "which technician is on which job, hour by hour"],
   reports: ["Reports", "revenue, average repair order, car count and technician efficiency"]
 };
-const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", demo:"Class demo", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
+const LOCK_INFO = {}; // every page is open: the demo data is seed data
+const TITLES = { clients:"Clients", vehicles:"Vehicles", calendar:"Calendar", schedule:"Schedule", reports:"Reports", dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", demo:"Class demo", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
 const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online", create_work_order:"Opened a new work order (after your approval)" };
 const STAGE_LABEL = { draft:"Estimate Draft", sent:"Awaiting Approval", approved:"Approved", declined:"Declined", in_progress:"In Progress", complete:"Work Complete", invoiced:"Invoiced", paid:"Paid" };
 const STAGE_STEP = { draft:0, sent:1, declined:1, approved:2, in_progress:2, complete:3, invoiced:3, paid:5 };
@@ -1248,6 +1249,7 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
  * Safety caps: never "High" unless the listing names this model; names a DIFFERENT model of the same
  * make (e.g. Kawasaki Brute Force for a KLR) -> Low; listed years that exclude the bike -> Low.
  */
+const MAKES = new Set(["honda", "yamaha", "kawasaki", "suzuki", "ktm", "husqvarna", "harley", "ducati", "bmw", "triumph", "polaris", "can", "canam", "arctic", "beta", "gasgas", "sherco", "aprilia", "guzzi", "indian", "victory", "enfield", "zero", "segway", "cfmoto", "kymco", "piaggio", "vespa", "buell", "husaberg", "tm"]);
 const modelName = m => m.length <= 3 || /\d/.test(m) ? m.toUpperCase() : cap(m);
 const FAMILY_WORDS = new Set(["twin", "cam", "evo", "evolution", "milwaukee", "eight", "m8", "big", "softail", "dyna", "touring", "sportster", "universal", "oem", "genuine", "factory", "stock", "replacement", "motorcycle", "motorcycles", "street", "dirt", "bike", "bikes", "atv", "utv", "for", "fits", "and", "models", "model"]);
 function confidenceOf(name, query, vehicle, rank){
@@ -1260,9 +1262,12 @@ function confidenceOf(name, query, vehicle, rank){
   const all = words(vehicle), year = Number(all.find(isYear) || 0), vw = all.filter(w => !isYear(w));
   const make = vw[0], rest = vw.slice(1).filter(w => w !== "davidson");
   const nameWords = rest.filter(w => /[a-z]/.test(w)), numWords = rest.filter(w => /^\d+$/.test(w));
-  const lw = words(name), compact = lw.join("");
+  const lw = words(name);
   // "R1250GS" in a listing matches "R 1250 GS"; a number also matches inside a joined code ("1250cc", "r1250gs")
-  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && x.startsWith(m)) || (/^\d{3,4}$/.test(m) && new RegExp("^[a-z]*" + m + "[a-z]*$").test(x))) || (m.length >= 4 && /\d/.test(m) && /[a-z]/.test(m) && compact.includes(m));
+  const joins = new Set(lw.flatMap((x, i) => [x + (lw[i + 1] || ""), x + (lw[i + 1] || "") + (lw[i + 2] || "")]));
+  // a model code like "yz250f" must not match a look-alike "yz250fx"; plain words may match plurals ("outlanders")
+  const prefixOk = (x, m) => x.startsWith(m) && !(/\d/.test(m) && /^[a-z]/.test(x.slice(m.length)));
+  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && prefixOk(x, m)) || (/^\d{3,4}$/.test(m) && new RegExp("^[a-z]*" + m + "[a-z]*$").test(x))) || (m.length >= 4 && /\d/.test(m) && /[a-z]/.test(m) && joins.has(m));
   const makeHit = !!make && hasWord(make);
   const numHit = numWords.filter(hasWord);
   const longModel = nameWords.filter(w => w.length >= 3 || /\d/.test(w));
@@ -1278,6 +1283,10 @@ function confidenceOf(name, query, vehicle, rank){
     const j = lw.findIndex((x, k) => k > i && /[a-z]/.test(x) && x !== "davidson");
     const next = j > 0 ? lw[j] : "";
     if (next && !FAMILY_WORDS.has(next) && !rest.includes(next)) other = next.length <= 2 ? lw.slice(j, j + 3).filter(x => !isYear(x)).join(" ") : next;
+  }
+  if (!makeHit && !other){
+    const brand = lw.find(x => MAKES.has(x) && x !== make && !(make === "harley" && x === "davidson"));
+    if (brand) other = brand;
   }
   // a different engine size for the same bike family (F 650 GS vs R 1250 GS, Sportster 1200 vs 883) = a different model
   if (numWords.length && !numHit.length && !other){
@@ -1298,7 +1307,7 @@ function confidenceOf(name, query, vehicle, rank){
   else if (year && ranges.length){ wrongYears = true; reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
   else if (year && singles.length){ wrongYears = true; reasons.push(`listed for ${singles.join("/")}, NOT ${year}`); }
   if (rank <= 2){ c += [10, 7, 4][rank]; reasons.push(`store's #${rank + 1} result for this search`); }
-  if (other){ c = Math.min(c, 40); reasons.push(`names a different ${/cc$/.test(other) ? "engine size" : cap(make) + " model"} (${other.length <= 10 ? other.toUpperCase() : cap(other)})`); }
+  if (other){ c = Math.min(c, 40); reasons.push(`names a different ${/cc$/.test(other) ? "engine size" : MAKES.has(other) && other !== make ? "brand" : cap(make) + " model"} (${other.length <= 10 ? other.toUpperCase() : cap(other)})`); }
   if (wrongYears) c = Math.min(c, 15);
   if (!modelHit.length && !wrongYears && !other){ c = Math.min(c, 64); reasons.push(`doesn't name the ${nameWords.map(modelName).join(" ") || "model"}: check fit`); }
   c = Math.max(1, Math.min(99, c));
@@ -1333,12 +1342,47 @@ function pnAliases(listings){
   for (const l of listings){ const ts = l.pns; ts.forEach(t => { if (!parent[t]) parent[t] = t; }); for (let i = 1; i < ts.length; i++) parent[find(ts[i])] = find(ts[0]); }
   return t => parent[t] ? find(t) : t;
 }
+/* ── Pickup distance: miles + drive time from the shop (Settings) or, by default, the area the store sites detect ── */
+const SHOPLOC_KEY = "shopos-shop-loc", NEARZIP_KEY = "shopos-near-zip", GEO_KEY = "shopos-geo";
+const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+S.geo = (() => { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}"); } catch (e) { return {}; } })();
+function originInfo(){
+  const own = lsGet(SHOPLOC_KEY), near = lsGet(NEARZIP_KEY), dir = (S.shop && S.shop.directory && S.shop.directory.shopAddress) || "";
+  return own ? { text: own, from: "your shop location" } : near ? { text: near, from: "the area the store sites detected" } : dir ? { text: dir, from: "the demo shop address" } : null;
+}
+const geoKey = where => { const o = originInfo(); return o ? o.text.toLowerCase() + "|" + String(where).toLowerCase() : ""; };
+function withTrip(sp){
+  if (!sp || !sp.pickup) return sp;
+  const g = sp.where && S.geo[geoKey(sp.where)];
+  return g && g.found ? { ...sp, miles: g.miles, minutes: g.minutes } : sp;
+}
+/** speed score: lower is faster (pickup today 3 mi beats pickup today 12 mi beats delivery tomorrow) */
+const speedScore = sp => !sp ? 99999 : sp.days * 1440 + (sp.pickup ? (sp.minutes != null ? sp.minutes : 30) : 240);
+let geoBusy = false;
+async function fetchDistances(t){
+  const o = originInfo(); if (!o || geoBusy) return;
+  const wheres = [...new Set(partGroups(t).flatMap(g => g.options).map(x => x.speed && x.speed.pickup && x.speed.where).filter(Boolean))].filter(w => !(geoKey(w) in S.geo)).slice(0, 6);
+  if (!wheres.length) return;
+  geoBusy = true;
+  try {
+    const r = await fetch("/api/geo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ origin: o.text, places: wheres }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.ok) for (const pl of d.places || []) S.geo[geoKey(pl.place)] = pl.found ? { found: true, miles: pl.miles, minutes: pl.minutes } : { found: false };
+    else if (d.error) S.geoError = d.error;
+    try { localStorage.setItem(GEO_KEY, JSON.stringify(S.geo)); } catch (e) {}
+  } catch (e) {}
+  geoBusy = false;
+  refreshTicket();
+}
 /** "Pick up at 232 Ralph...", "Delivery by Dec. 02", "arrives in 3+ days" -> { days, label, pickup } (smaller days = faster). */
 const MONTHS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
 function speedOf(avail){
-  let best = null;
+  let best = null, awayMi = null;
   for (const a of avail || []){
     const t = String(a).toLowerCase(); let days = null, pickup = false;
+    const away = /(\d{1,3}(?:\.\d)?) ?mi(?:les)?\)? away/.exec(t);
+    if (away){ awayMi = Number(away[1]); continue; }
     if (/pick ?up (today|in store|at|available)|in stock at|ready (for pickup )?today|same[- ]day/.test(t)){ days = 0; pickup = /pick|stock at|ready/.test(t); }
     else if (/pick ?up (by|tomorrow)|ready (for pickup )?tomorrow/.test(t)){ days = 1; pickup = true; }
     else if (/^ships? (today|tomorrow)/.test(t)) days = /tomorrow/.test(t) ? 4 : 3;
@@ -1353,9 +1397,11 @@ function speedOf(avail){
     const where = pickup ? ((/(?:pick ?up at|in stock at)\s+(.+)/i.exec(a) || [])[1] || "") : "";
     if (!best || days < best.days || (days === best.days && pickup && !best.pickup)) best = { days, label, pickup, where: where.slice(0, 50) };
   }
+  if (best && best.pickup && awayMi != null){ best.miles = awayMi; best.minutes = Math.max(3, Math.round(awayMi / 28 * 60 + 3)); }
   return best;
 }
-const speedChip = sp => sp ? `<span class="badge ${sp.days === 0 ? "s-green" : sp.days <= 2 ? "s-blue" : "s-gray"}" title="${esc(sp.where || "")}">${sp.days === 0 ? "⚡ " : ""}${esc(sp.label)}${sp.where ? " · " + esc(sp.where) : ""}</span>` : "";
+const tripText = sp => sp && sp.miles != null ? ` · ${sp.miles} mi · ~${sp.minutes} min drive` : "";
+const speedChip = sp => sp ? `<span class="badge ${sp.days === 0 ? "s-green" : sp.days <= 2 ? "s-blue" : "s-gray"}" title="${esc((sp.where || "") + (sp.miles != null ? " (approximate road distance from " + (originInfo() || {}).text + ")" : ""))}">${sp.days === 0 ? "⚡ " : ""}${esc(sp.label)}${tripText(sp)}${sp.where && sp.miles == null ? " · " + esc(sp.where) : ""}</span>` : "";
 const pnChip = o => o.pn ? `<span class="badge ${o.pnStores >= 2 ? "s-green" : "s-gray"}" title="${esc(o.pnStores >= 2 ? "The same part number is listed at: " + o.pnWhere.join(", ") : "No other store listed this part number yet")}">Part # ${esc(o.pn)}${o.pnStores >= 2 ? ` ✓ ${o.pnStores} stores` : " · 1 store"}</span>` : "";
 /** Group store results by searched part: relevant listings only, sorted by confidence, then store rank, then price.
  *  Local-store results (searched by part number) count only when they list the same part number as an exact-fit listing. */
@@ -1369,7 +1415,9 @@ function partGroups(t){
     rs.forEach(r => (r.items || []).forEach((it, rank) => {
       const name = cleanListingName(it.name), pns = pnTokens(name + " " + (it.partNo || ""), job.vehicle);
       if (name.length < 8) return;
-      const base = { ...it, name, store: r.store, rank, pns, speed: speedOf(it.avail), local: r.query !== q || r.group === "local" };
+      let sp = speedOf(it.avail);
+      if (sp && sp.pickup && !sp.where && r.storeLine) sp = { ...sp, where: r.storeLine.slice(0, 50) };
+      const base = { ...it, name, store: r.store, rank, pns, speed: withTrip(sp), local: r.query !== q || r.group === "local" };
       if (base.local && r.query !== q){ local.push(base); return; }   // found by part number: judged below
       const m = confidenceOf(name, q, job.vehicle, rank);
       if (m.conf > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...base, ...m });
@@ -1391,13 +1439,13 @@ function partGroups(t){
       const stores = [...new Set(all.filter(x => x.pns.some(y => roots.has(root(y)))).map(x => x.store))];
       o.pn = o.partNo ? o.partNo.toUpperCase() : (o.pns.find(x => /[A-Z]/.test(x)) || o.pns[0] || "");
       o.pnStores = o.pn ? stores.length : 0; o.pnWhere = stores;
-      if (o.pnStores >= 2 && !o.reasons.some(r => /same part #/.test(r))){ o.conf = Math.min(99, o.conf + 5); o.level = o.conf >= 70 ? "high" : o.conf >= 45 ? "medium" : "low"; o.reasons = [...o.reasons, `same part # at ${o.pnStores} stores`]; }
+      if (o.pnStores >= 2 && o.conf >= 45 && !o.reasons.some(r => /same part #/.test(r))){ o.conf = Math.min(99, o.conf + 5); o.level = o.conf >= 70 ? "high" : o.conf >= 45 ? "medium" : "low"; o.reasons = [...o.reasons, `same part # at ${o.pnStores} stores`]; }
     }
     const top = options.filter(o => o.conf >= 70 && o.pn), brands = {};
     for (const o of top){ const b = (o.name.split(" ")[0] || "").toLowerCase(); (brands[b] = brands[b] || new Set()).add(root(o.pn.replace(/-/g, ""))); }
     const disagree = Object.entries(brands).filter(([, set]) => set.size > 1).map(([b]) => b);
     // best match first; near-ties (within 5 points) go to the faster one
-    const sp = o => o.speed ? o.speed.days : 9;
+    const sp = o => speedScore(o.speed);
     options.sort((a, b) => (Math.abs(b.conf - a.conf) > 5 ? b.conf - a.conf : 0) || sp(a) - sp(b) || b.conf - a.conf || a.rank - b.rank || a.price - b.price);
     const ok = options.filter(o => o.conf >= 45);
     const fastest = ok.filter(o => o.speed).sort((a, b) => sp(a) - sp(b) || a.price - b.price)[0] || null;
@@ -1408,10 +1456,14 @@ function partGroups(t){
       searches: rs, blocked: rs.filter(r => r.blocked).map(r => r.store), checkedLocal: rs.filter(r => r.group === "local" || r.query !== q).map(r => r.store) };
   });
 }
+/** Parts that auto-parts stores and Walmart actually stock; dirt-bike-specific parts (clutch kits, pistons, gaskets...) aren't. */
+const LOCAL_OK = /spark ?plug|plug|oil\b|oil filter|filter|battery|fluid|coolant|antifreeze|lube|grease|bulb|headlight|fuse|cleaner|degreaser|rtv|loctite|threadlock|stabilizer|wd-?40|hose clamp|zip tie|tire sealant|wiper/i;
+const localNoteOf = g => LOCAL_OK.test(g.part) ? "" : "Local pickup stores not checked: they don't stock this kind of part.";
 /** After the exact-fit search: the part numbers worth checking at local pickup stores, e.g. "NGK CR9EIX". */
 function verifyQueries(t){
   const out = {};
   for (const g of partGroups(t)){
+    if (!LOCAL_OK.test(g.part)) continue;
     const best = g.options.find(o => o.conf >= 45 && o.pn && !o.local);
     if (!best) continue;
     const brand = (/^[A-Za-z][A-Za-z&'-]{1,14}$/.test(best.name.split(" ")[0]) && !/^(new|oem|for|genuine|the|front|rear|set|pair|kit)$/i.test(best.name.split(" ")[0])) ? best.name.split(" ")[0] : "";
@@ -1460,8 +1512,10 @@ function pWebParts(t, f, ed){
     const best = g.options[0];
     h += `<details class="matchbox"${inUse ? "" : " open"}><summary class="matchbox-h" style="cursor:pointer;list-style:revert"><b>${esc(g.part)}</b> <span class="muted">· ${g.options.length} match${g.options.length === 1 ? "" : "es"}${inUse ? " · on estimate: " + money(inUse.unit_price) + " " + esc(inUse.store || "") : best ? " · best " + money(best.price) + " " + esc(best.store) : ""}</span>${g.blocked.length ? `<span class="muted small"> · robot check at ${g.searches.filter(r => r.blocked).map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.store)} ↗</a>`).join(", ")} (open to look by hand)</span>` : ""}</summary>`;
     if (quick) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0">${quick}</div>`;
+    if (localNoteOf(g) && !g.checkedLocal.length) h += `<div class="small muted" style="padding:6px 12px 0">${esc(localNoteOf(g))}</div>`;
+    else if (g.options.some(o => o.speed && o.speed.pickup)) { const o = originInfo(); h += `<div class="small muted" style="padding:6px 12px 0">${o ? `Distances are approximate, from ${esc(o.text)} (${esc(o.from)}). <a href="#/settings">Change</a>` : `<a href="#/settings">Set your shop's ZIP</a> to see miles and drive time to each pickup store.`}</div>`; }
     if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree.</b> Top matches from the same brand list different part numbers. Check the service manual or the OEM parts diagram before ordering.</span></div>`;
-    if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
+    if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)}${esc(tripText(g.fastest.speed))} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
     if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
     else h += g.options.map((o, oi) => {
       const added = inUse && inUse.url === o.url && inUse.unit_price === o.price;
@@ -1502,6 +1556,7 @@ function findOnline(t, queries, opts = {}){
 }
 window.addEventListener("message", e => {
   if (e.source !== window || !e.data || !e.data.ticket) return;
+  if (e.data.ticket === "STORECHECK"){ storeCheckResult(e.data); return; }
   const m = e.data, w = S.web[m.ticket];
   if (!w || (m.requestId && w.requestId !== m.requestId && w.linkReq !== m.requestId)) return;
   if (m.type === "SHOPOS_PROGRESS"){ w.status = m.text; refreshTicket(); }
@@ -1522,7 +1577,9 @@ window.addEventListener("message", e => {
       w.status = `Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
     }
     if (m.closedTabs) w.status += ` Closed ${m.closedTabs} store tab${m.closedTabs === 1 ? "" : "s"}.`;
+    const zip = fresh.map(r => r.nearZip).find(Boolean); if (zip && !lsGet(NEARZIP_KEY)) lsSet(NEARZIP_KEY, zip);
     persist(); refreshTicket();
+    if (w.phase === "local") setTimeout(() => fetchDistances(m.ticket), 50);
     // step 2: look the exact-fit part numbers up at local pickup stores (cross-check + same-day pickup)
     if (w.phase !== "local"){
       const vq = verifyQueries(m.ticket), todo = Object.fromEntries(Object.entries(vq).filter(([k, q]) => origins.has(q)));
@@ -1984,6 +2041,15 @@ function vSettings(){
     <div class="card"><div class="card-h"><h2>Shop rates</h2><span class="sub">read-only in the demo</span></div><div class="card-b"><dl class="kv">
     <dt>Shop</dt><dd>${esc(st.shopName || "Shop OS Demo")}</dd><dt>Default labor rate</dt><dd>${money(st.laborRate)}/h</dd><dt>Diagnostic rate</dt><dd>${money(st.diagnosticRate)}/h</dd>
     <dt>Sales tax</dt><dd>${((st.taxRate || 0) * 100).toFixed(1)}%</dd><dt>Confidence floor</dt><dd>${st.minConfidence ?? 0.65} (below this the agent recommends a diagnostic)</dd></dl></div></div>
+    <div class="card"><div class="card-h"><h2>Shop location</h2><span class="sub">for pickup distance and drive time</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">
+      <div class="addrow" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><label class="sr" for="shopLoc">Shop ZIP or address</label><input class="in" id="shopLoc" placeholder="ZIP code or street address" value="${esc(lsGet(SHOPLOC_KEY))}" autocomplete="postal-code"><button class="btn primary" id="shopLocSave">Save</button></div>
+      <div class="small muted" id="shopLocMsg">${(() => { const o = originInfo(); return o ? `Now measuring from <b>${esc(o.text)}</b> (${esc(o.from)}).` : "Not set yet."; })()} Store websites pick the store nearest this browser, so the ZIP they detect is used until you set one.</div>
+    </div></div>
+    <div class="card"><div class="card-h"><h2>Parts Finder store check</h2><span class="sub">runs one search at every store</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">
+      <p class="muted small" style="margin:0">Opens each store in a background tab (closed right after), and reports whether its search page works and how many listings were read.</p>
+      <div><button class="btn" id="storeCheck" ${extReady() ? "" : "disabled"}>Test all stores</button>${extReady() ? "" : ' <span class="small muted">Turn on the Parts Finder extension first.</span>'}</div>
+      <div id="storeCheckOut">${storeCheckHtml()}</div>
+    </div></div>
     <div class="card"><div class="card-h"><h2>Demo data</h2></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
       <p class="muted" style="margin:0">Your jobs, estimates, approvals, parts, time and payments are saved in this browser <b>and</b> in the shop database (separate demo tables, never the real Shop-OS records). Agent chats stay in this browser.</p>
       <div class="small"><b>Status:</b> <span id="cloudSet">${esc(CLOUD.status === "saved" ? "Saved to the database" : CLOUD.status === "offline" ? "Database not reachable right now: saved in this browser" : "Saved in this browser")}</span></div>
@@ -1996,6 +2062,114 @@ function vSettings(){
   </div>
     <div class="card"><div class="card-h"><h2>AI agent guardrails</h2></div><div class="card-b"><dl class="kv">
     <dt>Messages / chat</dt><dd>12</dd><dt>Tool calls / message</dt><dd>10</dd><dt>Tokens / answer</dt><dd>1,200</dd><dt>Sandbox jobs / chat</dt><dd>3</dd><dt>Agent actions that need you</dt><dd>create_work_order and save_draft_estimate (Approve / Reject card)</dd><dt>Customer gate</dt><dd>estimate must be approved before work or invoice</dd><dt>Prices</dt><dd>always computed on the server from shop data</dd><dt>Writes to Shop-OS</dt><dd>none (sandbox only)</dd></dl></div></div></div>`;
+}
+/* ── Store check: one search per store through the extension ── */
+function runStoreCheck(){
+  if (!extReady()) return;
+  S.storeCheck = { running: true, rows: {}, started: Date.now(), reqs: [] };
+  for (const [group, q] of [["online", "2019 Yamaha YZ250F air filter"], ["local", "NGK CR9EIX"]]){
+    const requestId = "sc" + Math.random().toString(36).slice(2); S.storeCheck.reqs.push(requestId);
+    window.postMessage({ type: "SHOPOS_LOOKUP", ticket: "STORECHECK", vehicle: "store check", queries: [q], requestId, storeGroup: group, allStores: true }, location.origin);
+  }
+  const out = $("storeCheckOut"); if (out) out.innerHTML = storeCheckHtml();
+  setTimeout(() => { if (S.storeCheck && S.storeCheck.running){ S.storeCheck.running = false; const o = $("storeCheckOut"); if (o) o.innerHTML = storeCheckHtml(); } }, 150000);
+}
+function storeCheckResult(m){
+  const sc = S.storeCheck; if (!sc || !sc.reqs.includes(m.requestId)) return;
+  if (m.type === "SHOPOS_PROGRESS") sc.status = m.text;
+  if (m.type === "SHOPOS_RESULTS"){
+    for (const r of m.results || []) sc.rows[r.store] = r;
+    sc.done = (sc.done || 0) + 1; if (sc.done >= sc.reqs.length) sc.running = false;
+    if (m.error) sc.status = m.error;
+  }
+  const o = $("storeCheckOut"); if (o) o.innerHTML = storeCheckHtml();
+}
+function storeCheckHtml(){
+  const sc = S.storeCheck; if (!sc) return "";
+  const rows = Object.values(sc.rows).sort((a, b) => (a.group || "").localeCompare(b.group || "") || a.store.localeCompare(b.store));
+  const state = r => r.blocked ? ["s-amber", "Robot check"] : r.error ? ["s-red", "Didn't load"] : r.notFound ? ["s-red", "Search page not found"] : (r.items || []).length ? ["s-green", "Works"] : ["s-gray", "Nothing read"];
+  return `${sc.running ? `<div class="banner small"><span class="dots"><i></i><i></i><i></i></span><span>${esc(sc.status || "Testing stores…")} (about a minute)</span></div>` : ""}
+    ${rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Store</th><th>Type</th><th>Result</th><th class="num">Listings</th><th>Example</th></tr></thead><tbody>${rows.map(r => { const [tone, lab] = state(r), it = (r.items || [])[0]; return `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.store)} ↗</a>${r.viaSearchBox ? ' <span class="badge s-blue">used search box</span>' : ""}</td><td class="small">${r.group === "local" ? "Local pickup" : "Online"}</td><td><span class="badge ${tone}">${lab}</span></td><td class="num">${(r.items || []).length}</td><td class="small ellip" style="max-width:260px">${it ? esc(it.name.slice(0, 60)) + " · " + money(it.price) + (it.partNo ? " · #" + esc(it.partNo) : "") + ((it.avail || [])[0] ? " · " + esc(it.avail[0]) : "") : ""}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
+}
+
+/* ── Directory pages: Clients, Vehicles, Calendar, Schedule, Reports (seed demo data) ── */
+const DIR = () => (S.shop && S.shop.directory) || { clients: [], vehicles: [], jobs: [], appointments: [], time: [] };
+const clientOf = id => DIR().clients.find(c => c.id === id);
+const vehicleOf = id => DIR().vehicles.find(v => v.id === id);
+const vLabel = v => v ? `${v.year} ${v.make} ${v.model}` : "";
+const mechName = id => ((S.shop.mechanics || []).find(m => m.id === id) || {}).name || "Unassigned";
+const jobLink = t => `<a href="#/jobs/${encodeURIComponent(t)}" class="mono">${esc(t)}</a>`;
+/** money actually collected on a job: payments recorded in this workspace, else what the database says was paid */
+const collected = (t, dbPaid) => { const f = S.flow[t]; return f && (f.payments || []).length ? paidSoFar(f) : (dbPaid || 0); };
+const APPT = { drop_off: ["Drop-off", "s-blue"], pickup: ["Pickup", "s-green"], diagnostic: ["Diagnostic", "s-amber"], service: ["Service", "s-gray"] };
+function vClients(params){
+  const q = (params.get("q") || "").toLowerCase(), D = DIR();
+  const list = D.clients.filter(c => !q || `${c.name} ${c.city}`.toLowerCase().includes(q));
+  return `<div class="toolbar"><label class="search">${icon("search")}<input id="dirQ" placeholder="Search clients" value="${esc(params.get("q") || "")}" aria-label="Search clients"></label><span class="muted small">Demo customers (seed data). Phones and emails partly hidden.</span></div>
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Client</th><th>Contact</th><th>Vehicles</th><th>Jobs</th><th class="num">Paid</th></tr></thead><tbody>
+  ${list.map(c => { const vs = D.vehicles.filter(v => v.clientId === c.id), js = D.jobs.filter(j => j.clientId === c.id), paid = js.reduce((a, j) => a + collected(j.ticket, j.paid), 0);
+    return `<tr><td><b>${esc(c.name)}</b><div class="muted small">${esc(c.city)}${c.since ? " · client since " + day(c.since) : ""}</div></td><td class="small">${esc(c.phone)}<div class="muted">${esc(c.email)}</div></td><td class="small">${vs.map(v => esc(vLabel(v))).join("<br>") || '<span class="muted">none</span>'}</td><td class="small">${js.map(j => jobLink(j.ticket) + " " + esc(jobStatus(findJob(j.ticket) || { ticket: j.ticket, status: j.status }))).join("<br>") || '<span class="muted">none</span>'}</td><td class="num">${money(paid)}</td></tr>`; }).join("") || `<tr><td colspan="5" class="muted">No clients match.</td></tr>`}
+  </tbody></table></div></div>`;
+}
+function vVehicles(params){
+  const q = (params.get("q") || "").toLowerCase(), D = DIR();
+  const list = D.vehicles.filter(v => !q || vLabel(v).toLowerCase().includes(q) || ((clientOf(v.clientId) || {}).name || "").toLowerCase().includes(q));
+  return `<div class="toolbar"><label class="search">${icon("search")}<input id="dirQ" placeholder="Search year, make, model or owner" value="${esc(params.get("q") || "")}" aria-label="Search vehicles"></label><span class="muted small">Every vehicle on file with its owner and service history.</span></div>
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Vehicle</th><th>Owner</th><th>Service history</th><th>Last visit</th></tr></thead><tbody>
+  ${list.map(v => { const js = D.jobs.filter(j => j.vehicleId === v.id), last = Math.max(0, ...js.map(j => j.created || 0));
+    return `<tr><td><b>${esc(vLabel(v))}</b></td><td>${esc((clientOf(v.clientId) || {}).name || "")}</td><td class="small">${js.map(j => jobLink(j.ticket) + " · " + esc(((findJob(j.ticket) || {}).symptoms || "").slice(0, 60))).join("<br>") || '<span class="muted">no visits yet</span>'}</td><td class="small">${last ? day(last) : ""}</td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">No vehicles match.</td></tr>`}
+  </tbody></table></div></div>`;
+}
+function vCalendar(){
+  const D = DIR(), byDay = {};
+  for (const a of D.appointments) (byDay[new Date(a.at).toDateString()] = byDay[new Date(a.at).toDateString()] || []).push(a);
+  const days = Object.keys(byDay).sort((a, b) => new Date(a) - new Date(b));
+  const today = new Date().toDateString();
+  return `<p class="muted small" style="margin:0 0 12px">Drop-offs, diagnostics and pickups from the shop calendar (seed data).</p>
+  ${days.map(dk => `<div class="card" style="margin-bottom:12px"><div class="card-h"><h2>${dk === today ? "Today · " : ""}${new Date(dk).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</h2><span class="sub">${byDay[dk].length} appointment${byDay[dk].length === 1 ? "" : "s"}</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">
+    ${byDay[dk].map(a => { const [lab, tone] = APPT[a.type] || [a.type, "s-gray"], c = clientOf(a.clientId), v = vehicleOf(a.vehicleId);
+      return `<div class="matchrow" style="flex-wrap:wrap"><b class="mono" style="min-width:70px">${new Date(a.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</b><span class="badge ${tone}">${esc(lab)}</span><span style="flex:1;min-width:0"><b>${esc(c ? c.name : "")}</b> · ${esc(vLabel(v))}<div class="muted small">${esc(a.notes)}</div></span><span class="small">${esc(mechName(a.mechanicId))} · ${a.minutes} min</span><span class="badge ${a.status === "confirmed" ? "s-green" : "s-gray"}">${esc(a.status || "unconfirmed")}</span></div>`; }).join("")}
+  </div></div>`).join("") || '<div class="card"><div class="card-b muted">No appointments.</div></div>'}`;
+}
+function vSchedule(){
+  const D = DIR(), weekAgo = Date.now() - 7 * 864e5;
+  return `<p class="muted small" style="margin:0 0 12px">Who's on what: open jobs, upcoming appointments and hours clocked in the last 7 days (database + this workspace's time clock).</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">${(S.shop.mechanics || []).map(m => {
+    const open = D.jobs.filter(j => j.mechanicId === m.id && !/complete|picked_up|ready/.test(j.status)).map(j => j.ticket);
+    for (const [t, f] of Object.entries(S.flow)) if (f.sent && f.sent.lines.labor.mechanic === m.name && ["approved", "in_progress"].includes(f.stage) && !open.includes(t)) open.push(t);
+    const appts = D.appointments.filter(a => a.mechanicId === m.id && a.at > Date.now() - 864e5);
+    const dbH = D.time.filter(x => x.mechanicId === m.id && x.start > weekAgo).reduce((a, x) => a + ((x.end || Date.now()) - x.start), 0) / 36e5;
+    const myH = Object.values(S.flow).flatMap(f => (f.time || []).filter(e => e.who === m.name && e.start > weekAgo)).reduce((a, e) => a + ((e.end || Date.now()) - e.start), 0) / 36e5;
+    return `<div class="card"><div class="card-h"><h2>${esc(m.name)}</h2><span class="sub">${esc(m.specialty)}</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">
+      <div class="small"><b>${m.availableHours}</b> open hours this week · <b>${fmtH(dbH + myH)}</b> clocked (7 days) · ${money(m.laborRate)}/h</div>
+      <div class="small"><b>Open jobs</b><br>${open.map(t => jobLink(t) + " " + esc((findJob(t) || {}).vehicle || "")).join("<br>") || '<span class="muted">none</span>'}</div>
+      <div class="small"><b>Appointments</b><br>${appts.map(a => `${new Date(a.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} · ${esc((APPT[a.type] || [a.type])[0])} · ${esc((clientOf(a.clientId) || {}).name || "")}`).join("<br>") || '<span class="muted">none</span>'}</div>
+    </div></div>`; }).join("")}</div>`;
+}
+function vReports(){
+  const D = DIR(), flows = Object.entries(S.flow);
+  const dbPaid = D.jobs.filter(j => !(S.flow[j.ticket] && (S.flow[j.ticket].payments || []).length)).reduce((a, j) => a + (j.paid || 0), 0);
+  const wsPaid = flows.reduce((a, [, f]) => a + paidSoFar(f), 0);
+  const tickets = flows.filter(([, f]) => f.sent).map(([, f]) => f.invoice ? f.invoice.total : f.sent.lines.total);
+  const aro = tickets.length ? tickets.reduce((a, n) => a + n, 0) / tickets.length : 0;
+  const pending = flows.filter(([, f]) => f.stage === "sent").reduce((a, [, f]) => a + f.sent.lines.total, 0);
+  const due = flows.filter(([, f]) => f.stage === "invoiced").reduce((a, [, f]) => a + amountDue(f), 0);
+  let parts = 0, labor = 0, fees = 0;
+  for (const [, f] of flows) if (f.sent){ const L = f.sent.lines; parts += (L.parts_total || 0); labor += (L.labor && L.labor.total) || 0; fees += L.fees_total || 0; }
+  const statuses = {}; for (const j of allJobs()) { const st = jobStatus(j); statuses[st] = (statuses[st] || 0) + 1; }
+  const max = Math.max(1, ...Object.values(statuses)), mix = Math.max(1, parts + labor + fees);
+  const tile = (label, v, sub) => `<div class="card"><div class="card-b"><div class="muted small">${label}</div><div style="font-size:22px;font-weight:700">${v}</div>${sub ? `<div class="muted small">${sub}</div>` : ""}</div></div>`;
+  const techH = (S.shop.mechanics || []).map(m => [m.name, (D.time.filter(x => x.mechanicId === m.id).reduce((a, x) => a + ((x.end || Date.now()) - x.start), 0) + Object.values(S.flow).flatMap(f => (f.time || []).filter(e => e.who === m.name)).reduce((a, e) => a + ((e.end || Date.now()) - e.start), 0)) / 36e5]);
+  const tmax = Math.max(1, ...techH.map(x => x[1]));
+  const bar = (label, n, of, text) => `<div style="display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center" class="small"><span class="ellip">${esc(label)}</span><span style="background:var(--muted);border-radius:6px;height:10px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(n / of * 100)}%;background:var(--primary)"></span></span><span class="num">${text}</span></div>`;
+  return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+    ${tile("Collected", money(dbPaid + wsPaid), "payments recorded")}${tile("Average repair order", money(aro), tickets.length + " estimates sent")}${tile("Waiting on customers", money(pending), "estimates sent, not answered")}${tile("Invoiced, unpaid", money(due), "balance due")}
+  </div>
+  <div class="grid two">
+    <div class="card"><div class="card-h"><h2>Jobs by status</h2></div><div class="card-b" style="display:flex;flex-direction:column;gap:6px">${Object.entries(statuses).sort((a, b) => b[1] - a[1]).map(([k, n]) => bar(k, n, max, n)).join("")}</div></div>
+    <div class="card"><div class="card-h"><h2>Where the money comes from</h2><span class="sub">estimates sent in this workspace</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:6px">${bar("Parts", parts, mix, money0(parts))}${bar("Labor", labor, mix, money0(labor))}${bar("Fees & supplies", fees, mix, money0(fees))}</div></div>
+    <div class="card"><div class="card-h"><h2>Technician hours clocked</h2></div><div class="card-b" style="display:flex;flex-direction:column;gap:6px">${techH.map(([n, h]) => bar(n, h, tmax, fmtH(h))).join("")}</div></div>
+  </div>`;
 }
 function vLocked(k){
   const [name, what] = LOCK_INFO[k];
@@ -2102,6 +2276,11 @@ function render(){
   else if (view === "mechanics") v.innerHTML = vMechanics();
   else if (view === "inventory") v.innerHTML = vInventory(params);
   else if (view === "settings") v.innerHTML = vSettings();
+  else if (view === "clients") v.innerHTML = vClients(params);
+  else if (view === "vehicles") v.innerHTML = vVehicles(params);
+  else if (view === "calendar") v.innerHTML = vCalendar();
+  else if (view === "schedule") v.innerHTML = vSchedule();
+  else if (view === "reports") v.innerHTML = vReports();
   else if (LOCK_INFO[view]){ v.innerHTML = vLocked(view); title = LOCK_INFO[view][0]; }
   else { location.hash = "#/dashboard"; return; }
   renderNav(navKey);
@@ -2127,6 +2306,8 @@ function wire(){
   const keepFocus = el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
   const jq = $("jobQ");
   if (jq){ if (parse().params.has("q")) keepFocus(jq); jq.addEventListener("input", debounce(() => { const p = parse().params; jq.value ? p.set("q", jq.value) : p.delete("q"); history.replaceState(null, "", "#/jobs" + (p.toString() ? "?" + p : "")); render(); }, 250)); }
+  const dq = $("dirQ");
+  if (dq){ const view = parse().view; if (parse().params.has("q")) keepFocus(dq); dq.addEventListener("input", debounce(() => { history.replaceState(null, "", "#/" + view + (dq.value ? "?q=" + encodeURIComponent(dq.value) : "")); render(); }, 250)); }
   const rc = $("reorderCopy");
   if (rc) rc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(rc.dataset.text) : Promise.reject()).then(() => { rc.textContent = "Copied"; }, () => {}); });
   const iq = $("invQ");
@@ -2141,6 +2322,10 @@ function wire(){
     try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(WS_KEY); } catch (e) {}
     S.sandbox = []; S.flow = {}; S.sessions = {}; S.saved = {}; S.base = {}; CLOUD.synced = {}; CLOUD.ws = wsCode(); location.hash = "#/dashboard"; render();
   });
+  const sl = $("shopLocSave");
+  if (sl) sl.addEventListener("click", () => { const v = ($("shopLoc").value || "").trim().slice(0, 120); lsSet(SHOPLOC_KEY, v); S.geo = {}; lsSet(GEO_KEY, ""); render(); });
+  const sc = $("storeCheck");
+  if (sc) sc.addEventListener("click", () => runStoreCheck());
   const wr = $("wsReveal"), wc = $("wsCopy"), wu = $("wsUse");
   if (wr) wr.addEventListener("click", () => { const i = $("wsShow"); i.type = i.type === "password" ? "text" : "password"; wr.textContent = i.type === "password" ? "Show" : "Hide"; });
   if (wc) wc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(CLOUD.ws || "") : Promise.reject()).then(() => { $("wsMsg").textContent = "Copied. Paste it into Settings on your other device."; }, () => { $("wsShow").type = "text"; $("wsShow").select(); $("wsMsg").textContent = "Select and copy the code."; }); });
