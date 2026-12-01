@@ -31,6 +31,9 @@ chrome.runtime.onMessage.addListener(msg => {
   if (msg && msg.type === "SKIP" && msg.requestId) { const set = skipped.get(msg.requestId) || new Set(); (msg.queries || []).forEach(q => set.add(q)); skipped.set(msg.requestId, set); }
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Never let one stuck store page freeze a search: give up on it after `ms`. */
+const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
+const runIn = (tabId, func, args) => withTimeout(chrome.scripting.executeScript({ target: { tabId }, func, args: args || [] }), 6000, [{ result: null }]);
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === "LOOKUP" && sender.tab) lookup(msg, sender.tab).catch(err => {
@@ -73,8 +76,9 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
     while (next < work.length) {
       const j = work[next++];
       if ((skipped.get(requestId) || new Set()).has(j.q)) continue; // Shop-OS already has a strong match for this part
-      await navigate(tabId, j.store.url(j.q));
-      const r = await searchOne(tabId, j.store, j.q);
+      progress(appTab.id, requestId, ticket, `Checking ${j.store.name}…`);
+      await withTimeout(navigate(tabId, j.store.url(j.q)), 5000);
+      const r = await withTimeout(searchOne(tabId, j.store, j.q), 35000, { store: j.store.name, storeId: j.store.id, group: j.store.group, query: j.q, url: j.store.url(j.q), items: [], error: "The store page didn't answer in time" });
       results.push(r);
       // send each store's listings as soon as they're read, so the ticket fills in right away
       chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_PARTIAL", requestId, ticket, result: r, seconds: Math.round((Date.now() - t0) / 1000) }).catch(() => {});
@@ -96,7 +100,7 @@ async function searchOne(tabId, store, q) {
       // the store changed its search address: type the search into its own search box instead
       await chrome.tabs.update(tabId, { url: new URL(store.url(q)).origin + "/" });
       await waitComplete(tabId, 20000); await sleep(1500);
-      const [{ result: typed }] = await chrome.scripting.executeScript({ target: { tabId }, func: typeSearch, args: [q] });
+      const [{ result: typed }] = await runIn(tabId, typeSearch, [q]);
       if (typed) {
         await sleep(1000); await waitComplete(tabId, 20000);
         const again = await readTab(tabId);
@@ -111,12 +115,14 @@ async function searchOne(tabId, store, q) {
 async function readTab(tabId) {
   await waitComplete(tabId, 9000); // don't wait for every ad and tracker to finish
   // Store pages draw their product grid with JavaScript after loading: check often, stop as soon as listings show up.
-  let result = { items: [] };
+  let result = { items: [] }, fails = 0;
   for (let k = 0; k < 11; k++) {
     await sleep(k === 0 ? 500 : 800);
     let r = null;
-    try { [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId }, func: extractProducts }); } catch { continue; }
-    result = r || result;
+    try { [{ result: r }] = await runIn(tabId, extractProducts); } catch { r = null; }
+    if (!r) { if (++fails >= 2) break; continue; } // the page isn't answering: move on to the next store
+    fails = 0;
+    result = r;
     const n = (result.items || []).length;
     if (result.blocked || result.notFound || result.productPage || n >= 5 || (n >= 2 && k >= 3) || (result.noResults && k >= 2)) break;
   }

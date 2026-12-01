@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612012000">
+<meta name="app-version" content="202612012100">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1552,7 +1552,7 @@ function pWebParts(t, f, ed){
   const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [], groups = partGroups(t);
   let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>: exact fit for this ${esc(job.vehicle)} online, then the same part number at local stores for pickup.</p>`;
   if (ed){
-    h += `<div class="searchbar"><span class="muted">${icon("search")}</span><span class="vehicle-tag">${esc(job.vehicle)}</span><label class="sr" for="webQ">Part to look up</label><input id="webQ" placeholder="+ part name, e.g. oil filter, front brake pads, battery" autocomplete="off"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>Find price</button></div>`;
+    h += `<div class="searchbar"><span class="muted">${icon("search")}</span><span class="vehicle-tag">${esc(job.vehicle)}</span><label class="sr" for="webQ">Part to look up</label><input id="webQ" placeholder="+ part name, e.g. oil filter, front brake pads, battery" autocomplete="off"><button class="btn primary" data-act="web-find">Find price</button></div>`;
     h += `<details class="small"${w.linkOpen ? " open" : ""}><summary class="muted" style="cursor:pointer">Have a product link? Add it directly</summary><div class="addrow" style="grid-template-columns:minmax(0,1fr) auto;margin-top:6px"><label class="sr" for="linkQ">Product link</label><input class="in" id="linkQ" type="url" placeholder="Paste a product link from any parts store" autocomplete="off"><button class="btn" data-act="link-add">${icon("ext")}Add from link</button></div></details>`;
     if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension, which isn't active in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
   }
@@ -1611,12 +1611,17 @@ function findOnline(t, queries, opts = {}){
   S.web[t] = { ...prev, running: true, requestId, reqs, results: prev.results, verify: { ...(prev.verify || {}), ...(opts.verify || {}) }, verifyStarted: { ...(prev.verifyStarted || {}), ...Object.fromEntries(Object.values(opts.verify || {}).map(q => [q, true])) }, skipped: prev.skipped || {}, phase: local ? "local" : "online",
     status: local ? `Checking part number${queries.length === 1 ? ` ${queries[0]}` : "s"} at local pickup stores (AutoZone, O'Reilly, Walmart)…` : `Searching for ${queries.length === 1 ? `“${queries[0]}”` : `${queries.length} parts`}: fastest stores first, results appear as they come in…` };
   window.postMessage({ type: "SHOPOS_LOOKUP", ticket: t, vehicle: job.vehicle, queries, requestId, storeGroup: local ? "local" : "online" }, location.origin);
-  setTimeout(() => { const w = S.web[t]; if (w && w.reqs && w.reqs[requestId]){ delete w.reqs[requestId]; w.running = Object.keys(w.reqs).length > 0; if (!w.running) w.status = "The Parts Finder stopped answering. Check the job's tab group in Chrome, or try again."; refreshTicket(); } }, 120000);
+  const watch = setInterval(() => {
+    const w = S.web[t], rq = w && w.reqs && w.reqs[requestId];
+    if (!rq){ clearInterval(watch); return; }
+    if (Date.now() - (rq.last || rq.t0) > 60000){ clearInterval(watch); delete w.reqs[requestId]; w.running = Object.keys(w.reqs).length > 0; if (!w.running) w.status = "The Parts Finder stopped answering for a minute. Click Find price to try again (results already found are kept)."; persist(); refreshTicket(); }
+  }, 5000);
   refreshTicket();
 }
 /** A store's listings arrived (one store at a time): fill in the best match now, stop searching parts that are solved. */
 function onPartial(t, w, m){
   const r = m.result; if (!r) return;
+  if (w.reqs[m.requestId]) w.reqs[m.requestId].gotPartial = true;
   w.results = [...(w.results || []).filter(x => !(x.query === r.query && x.store === r.store)), r];
   const req = w.reqs[m.requestId], origin = (w.verify || {})[r.query] || r.query;
   const g = partGroups(t).find(x => x.query === origin);
@@ -1650,7 +1655,8 @@ window.addEventListener("message", e => {
   const m = e.data, w = S.web[m.ticket];
   const req = w && w.reqs && w.reqs[m.requestId];
   if (!w || (m.requestId && !req && w.linkReq !== m.requestId)) return;
-  if (m.type === "SHOPOS_PROGRESS" && req && !(w.results || []).length){ w.status = m.text; refreshTicket(); }
+  if (req) req.last = Date.now();
+  if (m.type === "SHOPOS_PROGRESS" && req && !req.gotPartial){ w.status = m.text; refreshTicket(); }
   if (m.type === "SHOPOS_PARTIAL" && req){ onPartial(m.ticket, w, m); return; }
   if (m.type === "SHOPOS_RESULTS" && req){
     w.phase = req.phase; delete w.reqs[m.requestId]; w.running = Object.keys(w.reqs).length > 0;
@@ -2193,6 +2199,7 @@ function vSettings(){
     </div></div>
     <div class="card"><div class="card-h"><h2>Parts Finder store check</h2><span class="sub">runs one search at every store</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">
       <p class="muted small" style="margin:0">Opens each store in a background tab (closed right after), and reports whether its search page works and how many listings were read.</p>
+      <div class="small muted">Extension: ${extReady() ? "active, version " + esc(document.documentElement.dataset.shoposExtVersion || "1.5 or older (reload it)") : "not active in this browser"}</div>
       <div><button class="btn" id="storeCheck" ${extReady() ? "" : "disabled"}>Test all stores</button>${extReady() ? "" : ' <span class="small muted">Turn on the Parts Finder extension first.</span>'}</div>
       <div id="storeCheckOut">${storeCheckHtml()}</div>
     </div></div>

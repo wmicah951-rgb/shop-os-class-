@@ -1,5 +1,6 @@
 // Bridge between the Shop-OS page and the extension. Runs only on the Shop-OS demo (and localhost).
 document.documentElement.dataset.shoposExt = "1";
+try { document.documentElement.dataset.shoposExtVersion = chrome.runtime.getManifest().version; } catch (e) {}
 
 window.addEventListener("message", e => {
   if (e.source === window && e.data && e.data.type === "SHOPOS_LINK") {
