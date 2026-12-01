@@ -29,7 +29,14 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 
 ## Stores
 
-RevZilla, Rocky Mountain ATV/MC and eBay Motors are on by default. Partzilla (OEM) and Amazon can be turned on in the popup; Amazon often shows robot checks.
+The search runs in two steps:
+
+1. **Exact-fit search** (bike + part) at powersports stores. On by default: RevZilla, Rocky Mountain ATV/MC, eBay Motors, Partzilla (OEM). Optional: MotoSport, Cycle Gear, Dennis Kirk, Amazon (Amazon often shows robot checks).
+2. **Part-number check + same-day pickup.** The part number from the best exact-fit listing (for example `NGK CR9EIX`) is searched at local stores: AutoZone, O'Reilly Auto Parts and Walmart (on by default) and Advance Auto Parts (optional). A local listing only counts if it carries the same part number, or a number another store lists alongside it (CR9EIX = NGK stock number 3521). Each listing shows how many stores list that part number and the fastest pickup or delivery. Pickup is at the store nearest to this browser, exactly as the store's own site shows it.
+
+If a store changes its search address and the page comes back "not found", the extension types the search into the store's own search box instead.
+
+After updating the files, open `chrome://extensions` and click the reload arrow on **Shop-OS Parts Finder** (version 1.3.0).
 
 Store pages change their layout over time. If a store stops returning results, its tab still opens in the job's group so you can read the price yourself.
 

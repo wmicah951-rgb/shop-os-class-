@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shop-OS Parts Finder",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "For the Shop-OS receptionist: looks up special-order parts at online stores in background tabs (closed when done) and reads pasted product links. Never buys anything.",
   "permissions": [
     "tabs",
@@ -11,6 +11,11 @@
   ],
   "host_permissions": [
     "https://www.revzilla.com/*",
+    "https://www.advanceautoparts.com/*",
+    "https://shop.advanceautoparts.com/*",
+    "https://www.walmart.com/*",
+    "https://www.autozone.com/*",
+    "https://www.oreillyauto.com/*",
     "https://www.rockymountainatvmc.com/*",
     "https://www.ebay.com/*",
     "https://www.partzilla.com/*",

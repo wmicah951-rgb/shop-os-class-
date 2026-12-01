@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612010015">
+<meta name="app-version" content="202612011200">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1230,24 +1230,116 @@ const LEVEL_LABEL = { high: "High match", medium: "Medium match", low: "Low matc
 const confChip = o => o && o.level && o.level !== "none" ? `<span class="conf conf-${o.level}" title="${esc((o.reasons || []).join(" · "))}">${LEVEL_LABEL[o.level]} · ${o.conf}%</span>` : "";
 /** Store listing names carry screen-reader text ("Opens in a new window or tab"), "New Listing", "Sponsored"... */
 function cleanListingName(n){
-  return String(n || "").replace(/opens in a new (window|tab)( or (tab|window|ta\S*))?/gi, " ").replace(/^\s*(new listing|sponsored|shop on ebay)\s*/i, "").replace(/[\s…]+$/g, "").replace(/\s+/g, " ").trim();
+  return String(n || "").replace(/opens in a new (window|tab)( or (tab|window|ta\S*))?/gi, " ").replace(/^\s*(new listing|sponsored|shop on ebay)\s*/i, "").replace(/[,\s]*(current\s+)?price\s*$/i, "").replace(/[\s…]+$/g, "").replace(/\s+/g, " ").trim();
 }
-/** Group store results by searched part: relevant listings only, sorted by confidence, then store rank, then price. */
+/* ── Part numbers: pull them out of listings, link aliases (a listing that shows "CR9EIX" and "3521" proves they're the same part),
+      and count how many different stores list the same part. ── */
+const DISPLACEMENTS = new Set([50,65,85,90,100,110,115,125,150,200,230,250,300,350,390,400,425,450,500,525,550,570,600,650,660,690,700,750,800,850,883,890,900,950,1000,1050,1100,1200,1250,1290,1300,1340,1500,1600,1700,1800,1868]);
+function pnTokens(text, vehicle){
+  const veh = new Set(words(vehicle));
+  return [...new Set(String(text || "").split(/[\s,()\[\]\/|:;"]+/).map(x => x.replace(/^[#(]+|[).,!]+$/g, "")).filter(x => {
+    if (x.length < 4 || x.length > 18 || !/\d/.test(x) || !/^[A-Za-z0-9-]+$/.test(x)) return false;
+    const lx = x.toLowerCase();
+    if (veh.has(lx) || /^(19|20)\d\d(-((19|20)?\d\d)?)?$/.test(x)) return false;             // the bike, years, year ranges
+    if (/^\d+(cc|mm|ml|oz|in|v|w|ah|pcs?|pack|pk|t|st|nd|rd|th|x)$/i.test(x) || /^x\d+$/i.test(x)) return false; // sizes, counts
+    if (/^\d{1,3}$/.test(x)) return false;
+    const m = /^[a-z]{1,5}-?(\d{2,4})[a-z]{0,4}$/i.exec(x);
+    if (m && DISPLACEMENTS.has(Number(m[1]))) return false;                                   // model codes like YZ450F, KX250
+    if (/^\d{2,4}w-?\d{2}$/i.test(x)) return false;                                            // oil grades 10W-40
+    return true;
+  }).map(x => x.toUpperCase().replace(/-/g, "")))];
+}
+/** Union-find over part numbers that appear in the same listing. */
+function pnAliases(listings){
+  const parent = {}, find = x => parent[x] === x ? x : (parent[x] = find(parent[x] || x));
+  for (const l of listings){ const ts = l.pns; ts.forEach(t => { if (!parent[t]) parent[t] = t; }); for (let i = 1; i < ts.length; i++) parent[find(ts[i])] = find(ts[0]); }
+  return t => parent[t] ? find(t) : t;
+}
+/** "Pick up at 232 Ralph...", "Delivery by Dec. 02", "arrives in 3+ days" -> { days, label, pickup } (smaller days = faster). */
+const MONTHS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+function speedOf(avail){
+  let best = null;
+  for (const a of avail || []){
+    const t = String(a).toLowerCase(); let days = null, pickup = false;
+    if (/pick ?up (today|in store|at|available)|in stock at|ready (for pickup )?today|same[- ]day/.test(t)){ days = 0; pickup = /pick|stock at|ready/.test(t); }
+    else if (/pick ?up (by|tomorrow)|ready (for pickup )?tomorrow/.test(t)){ days = 1; pickup = true; }
+    else if (/^ships? (today|tomorrow)/.test(t)) days = /tomorrow/.test(t) ? 4 : 3;
+    else if (/next day|tomorrow/.test(t)) days = 1;
+    else {
+      const dm = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})/.exec(t);
+      if (dm){ const now = new Date(), d = new Date(now.getFullYear(), MONTHS[dm[1]], Number(dm[2])); if (d < now - 864e5 * 30) d.setFullYear(d.getFullYear() + 1); days = Math.max(0, Math.ceil((d - now) / 864e5)); }
+      const nm = /in (\d+)\+?\s*(?:-\s*\d+\s*)?(business )?days/.exec(t); if (days == null && nm) days = Number(nm[1]) + (/^ships?/.test(t) ? 3 : 0);
+    }
+    if (days == null) continue;
+    const label = /^ships? (today|tomorrow)/.test(t) ? (/tomorrow/.test(t) ? "Ships tomorrow" : "Ships today") : days === 0 ? (pickup ? "Pickup today" : "Same-day") : days === 1 ? (pickup ? "Pickup tomorrow" : "Arrives tomorrow") : `Arrives in ${days} days`;
+    const where = pickup ? ((/(?:pick ?up at|in stock at)\s+(.+)/i.exec(a) || [])[1] || "") : "";
+    if (!best || days < best.days || (days === best.days && pickup && !best.pickup)) best = { days, label, pickup, where: where.slice(0, 50) };
+  }
+  return best;
+}
+const speedChip = sp => sp ? `<span class="badge ${sp.days === 0 ? "s-green" : sp.days <= 2 ? "s-blue" : "s-gray"}" title="${esc(sp.where || "")}">${sp.days === 0 ? "⚡ " : ""}${esc(sp.label)}${sp.where ? " · " + esc(sp.where) : ""}</span>` : "";
+const pnChip = o => o.pn ? `<span class="badge ${o.pnStores >= 2 ? "s-green" : "s-gray"}" title="${esc(o.pnStores >= 2 ? "The same part number is listed at: " + o.pnWhere.join(", ") : "No other store listed this part number yet")}">Part # ${esc(o.pn)}${o.pnStores >= 2 ? ` ✓ ${o.pnStores} stores` : " · 1 store"}</span>` : "";
+/** Group store results by searched part: relevant listings only, sorted by confidence, then store rank, then price.
+ *  Local-store results (searched by part number) count only when they list the same part number as an exact-fit listing. */
 function partGroups(t){
   const w = S.web[t], job = findJob(t) || { vehicle: "" };
   if (!w || !w.results) return [];
-  return [...new Set(w.results.map(r => r.query))].map(q => {
-    const options = [];
-    w.results.filter(r => r.query === q).forEach(r => (r.items || []).forEach((it, rank) => {
-      const name = cleanListingName(it.name), m = confidenceOf(name, q, job.vehicle, rank);
-      if (m.conf > 0 && name.length >= 8 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...it, name, store: r.store, rank, ...m });
+  const verify = w.verify || {}, origin = q => verify[q] || q;
+  return [...new Set(w.results.map(r => origin(r.query)))].map(q => {
+    const options = [], local = [];
+    const rs = w.results.filter(r => origin(r.query) === q);
+    rs.forEach(r => (r.items || []).forEach((it, rank) => {
+      const name = cleanListingName(it.name), pns = pnTokens(name + " " + (it.partNo || ""), job.vehicle);
+      if (name.length < 8) return;
+      const base = { ...it, name, store: r.store, rank, pns, speed: speedOf(it.avail), local: r.query !== q || r.group === "local" };
+      if (base.local && r.query !== q){ local.push(base); return; }   // found by part number: judged below
+      const m = confidenceOf(name, q, job.vehicle, rank);
+      if (m.conf > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...base, ...m });
     }));
     // a price far below the others for the same part is a misread (shipping, a bid, an accessory): drop it
     const prices = options.map(o => o.price).sort((a, b) => a - b), median = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
     if (options.length >= 3) for (let i = options.length - 1; i >= 0; i--) if (options[i].price < median * 0.3) options.splice(i, 1);
-    options.sort((a, b) => b.conf - a.conf || a.rank - b.rank || a.price - b.price);
-    return { query: q, part: partWordsOf(q, job.vehicle).join(" ") || q, options: options.slice(0, 5), searches: w.results.filter(r => r.query === q), blocked: w.results.filter(r => r.query === q && r.blocked).map(r => r.store) };
+    // part-number cross-check
+    const all = [...options, ...local], root = pnAliases(all);
+    const sure = options.filter(o => o.conf >= 45 && o.pns.length);
+    for (const l of local){
+      const roots = new Set(l.pns.map(root)), twin = sure.find(o => o.pns.some(x => roots.has(root(x))));
+      if (!twin) continue;   // a local listing that doesn't carry the exact-fit part number is not trusted
+      const shared = twin.pns.find(x => roots.has(root(x)));
+      options.push({ ...l, conf: Math.min(95, twin.conf), level: twin.conf >= 70 ? "high" : "medium", reasons: [`same part # ${shared} as the exact-fit listing (${twin.store})`, ...(l.speed ? [l.speed.label + (l.speed.where ? " at " + l.speed.where : "")] : [])] });
+    }
+    for (const o of options){
+      const roots = new Set(o.pns.map(root));
+      const stores = [...new Set(all.filter(x => x.pns.some(y => roots.has(root(y)))).map(x => x.store))];
+      o.pn = o.partNo ? o.partNo.toUpperCase() : (o.pns.find(x => /[A-Z]/.test(x)) || o.pns[0] || "");
+      o.pnStores = o.pn ? stores.length : 0; o.pnWhere = stores;
+      if (o.pnStores >= 2 && !o.reasons.some(r => /same part #/.test(r))){ o.conf = Math.min(99, o.conf + 5); o.level = o.conf >= 70 ? "high" : o.conf >= 45 ? "medium" : "low"; o.reasons = [...o.reasons, `same part # at ${o.pnStores} stores`]; }
+    }
+    const top = options.filter(o => o.conf >= 70 && o.pn), brands = {};
+    for (const o of top){ const b = (o.name.split(" ")[0] || "").toLowerCase(); (brands[b] = brands[b] || new Set()).add(root(o.pn.replace(/-/g, ""))); }
+    const disagree = Object.entries(brands).filter(([, set]) => set.size > 1).map(([b]) => b);
+    // best match first; near-ties (within 5 points) go to the faster one
+    const sp = o => o.speed ? o.speed.days : 9;
+    options.sort((a, b) => (Math.abs(b.conf - a.conf) > 5 ? b.conf - a.conf : 0) || sp(a) - sp(b) || b.conf - a.conf || a.rank - b.rank || a.price - b.price);
+    const ok = options.filter(o => o.conf >= 45);
+    const fastest = ok.filter(o => o.speed).sort((a, b) => sp(a) - sp(b) || a.price - b.price)[0] || null;
+    const cheapest = ok.slice().sort((a, b) => a.price - b.price)[0] || null;
+    const shown = options.slice(0, 5);
+    for (const extra of [fastest, cheapest]) if (extra && !shown.includes(extra)) shown.push(extra);
+    return { query: q, part: partWordsOf(q, job.vehicle).join(" ") || q, options: shown, fastest, cheapest, disagree,
+      searches: rs, blocked: rs.filter(r => r.blocked).map(r => r.store), checkedLocal: rs.filter(r => r.group === "local" || r.query !== q).map(r => r.store) };
   });
+}
+/** After the exact-fit search: the part numbers worth checking at local pickup stores, e.g. "NGK CR9EIX". */
+function verifyQueries(t){
+  const out = {};
+  for (const g of partGroups(t)){
+    const best = g.options.find(o => o.conf >= 45 && o.pn && !o.local);
+    if (!best) continue;
+    const brand = (/^[A-Za-z][A-Za-z&'-]{1,14}$/.test(best.name.split(" ")[0]) && !/^(new|oem|for|genuine|the|front|rear|set|pair|kit)$/i.test(best.name.split(" ")[0])) ? best.name.split(" ")[0] : "";
+    out[(brand + " " + best.pn).trim()] = g.query;
+  }
+  return out;
 }
 const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
 /** Fill in the best High/Medium match for each searched part as a "suggested · check fit" line. */
@@ -1259,7 +1351,7 @@ function autoFill(t){
     const best = g.options[0];
     if (!best || best.conf < 45 || f.lines.custom.some(c => c.query === g.query)) continue;
     const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
-    f.lines.custom.push({ name: best.name, qty: lk ? lk.qty : 1, unit_price: best.price, url: best.url, store: best.store, query: g.query, conf: best.conf, level: best.level, reasons: best.reasons, suggested: true });
+    f.lines.custom.push({ name: best.name, qty: lk ? lk.qty : 1, unit_price: best.price, url: best.url, store: best.store, query: g.query, conf: best.conf, level: best.level, reasons: best.reasons, suggested: true, pn: best.pn || "", pnStores: best.pnStores || 0, speed: best.speed || null });
     logEvent(t, "Parts Finder", `Suggested ${best.name} at ${money(best.price)} from ${best.store} for “${g.part}” (${LEVEL_LABEL[best.level]} ${best.conf}%: ${best.reasons.join(", ")}). Needs a fit check.`);
     n++;
   }
@@ -1278,17 +1370,19 @@ function pWebParts(t, f, ed){
   if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
   if (custom.length) h += `<div class="subhead">On this estimate</div><div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead><tbody>${custom.map((c, i) => `<tr>
       <td><div style="font-weight:600">${esc(c.name)}</div>
-        <div class="small" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">${c.suggested ? `<span class="badge s-amber">check fit</span>` : `<span class="badge s-green">fit checked</span>`}${confChip(c)}<span class="muted">${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</span></div></td>
+        <div class="small" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">${c.suggested ? `<span class="badge s-amber">check fit</span>` : `<span class="badge s-green">fit checked</span>`}${confChip(c)}${c.pn ? pnChip({ pn: c.pn, pnStores: c.pnStores, pnWhere: [] }) : ""}${speedChip(c.speed)}<span class="muted">${esc(c.store || "added by hand")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}</span></div></td>
       <td class="num">${ed ? `<label class="sr" for="cq${i}">Quantity</label><input id="cq${i}" class="in qty" type="number" min="1" max="50" value="${c.qty}" data-cqty="${i}">` : c.qty}</td>
       <td class="num">${money(c.unit_price)}</td><td class="num"><b>${money(c.unit_price * c.qty)}</b></td>
       <td style="white-space:nowrap">${ed && c.suggested ? `<button class="btn ok" data-act="confirm-custom" data-i="${i}">✓ Fits</button> ` : ""}${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
   if (ed) for (const [gi, g] of groups.map((g, i) => [i, g]).reverse()){
     const inUse = custom.find(c => c.query === g.query);
     h += `<div class="matchbox"><div class="matchbox-h">Matches for <b>“${esc(g.part)}”</b> <span class="muted">· best first</span>${g.blocked.length ? `<span class="muted small"> · ${esc(g.blocked.join(", "))} showed a robot check</span>` : ""}</div>`;
+    if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree.</b> Top matches from the same brand list different part numbers. Check the service manual or the OEM parts diagram before ordering.</span></div>`;
+    if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
     if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
     else h += g.options.map((o, oi) => {
       const added = inUse && inUse.url === o.url && inUse.unit_price === o.price;
-      return `<div class="matchrow">${confChip(o)}<span class="ellip" style="flex:1;min-width:0"><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a><span class="muted small"> · ${esc(o.store)}</span></span><b class="mono">${money(o.price)}</b>${added ? `<span class="badge s-green">on estimate</span>` : `<button class="btn" data-act="add-opt" data-g="${gi}" data-o="${oi}">${inUse ? "Use instead" : "Add"}</button>`}</div>`;
+      return `<div class="matchrow" style="flex-wrap:wrap">${confChip(o)}<span class="ellip" style="flex:1;min-width:0"><a href="${esc(o.url)}" target="_blank" rel="noopener" title="${esc((o.reasons || []).join(" · "))}">${esc(o.name)}</a><span class="muted small"> · ${esc(o.store)}</span></span>${pnChip(o)}${speedChip(o.speed)}<b class="mono">${money(o.price)}</b>${added ? `<span class="badge s-green">on estimate</span>` : `<button class="btn" data-act="add-opt" data-g="${gi}" data-o="${oi}">${inUse ? "Use instead" : "Add"}</button>`}</div>`;
     }).join("");
     h += `</div>`;
   }
@@ -1300,11 +1394,11 @@ function pWebParts(t, f, ed){
         <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)" value="${esc(pre.url || "")}">
         <button class="btn" data-act="custom-add">Add</button></div></details>`;
   if (custom.length) h += `<div class="orderlist"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted small">a person buys these · nothing is ordered automatically</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
-      ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)} · ${money(c.unit_price)} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
+      ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)}${c.pn ? " (part # " + esc(c.pn) + ")" : ""} · ${money(c.unit_price)}${c.speed ? " · " + esc(c.speed.label + (c.speed.where ? " at " + c.speed.where : "")) : ""} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
   return h;
 }
 /** Ask the extension to search. With no queries, uses the typed part + this bike. */
-function findOnline(t, queries){
+function findOnline(t, queries, opts = {}){
   const f = getFlow(t), job = findJob(t);
   if (!queries){
     const typed = ($("webQ") && $("webQ").value.trim()) || "";
@@ -1316,8 +1410,10 @@ function findOnline(t, queries){
   if (!queries.length) return;
   if (!extReady()){ S.web[t] = { status: "The Parts Finder extension isn't active in this browser. Add the part by hand, or turn the extension on." }; return refreshTicket(); }
   const requestId = Math.random().toString(36).slice(2), prev = S.web[t] || {};
-  S.web[t] = { running: true, requestId, results: prev.results, status: `Searching online stores for ${queries.length === 1 ? `“${queries[0]}”` : `${queries.length} parts`}… (background tabs, about 15–30 seconds)` };
-  window.postMessage({ type: "SHOPOS_LOOKUP", ticket: t, vehicle: job.vehicle, queries, requestId }, location.origin);
+  const local = opts.storeGroup === "local";
+  S.web[t] = { running: true, requestId, results: prev.results, verify: { ...(prev.verify || {}), ...(opts.verify || {}) }, phase: local ? "local" : "online",
+    status: local ? `Double-checking part number${queries.length === 1 ? ` ${queries[0]}` : "s"} at local pickup stores (AutoZone, O'Reilly, Walmart…)…` : `Searching online stores for ${queries.length === 1 ? `“${queries[0]}”` : `${queries.length} parts`}… (background tabs, about 20–40 seconds)` };
+  window.postMessage({ type: "SHOPOS_LOOKUP", ticket: t, vehicle: job.vehicle, queries, requestId, storeGroup: local ? "local" : "online" }, location.origin);
   setTimeout(() => { const w = S.web[t]; if (w && w.requestId === requestId && w.running){ w.running = false; w.status = "The Parts Finder didn't answer within 90 seconds. Check the job's tab group in Chrome, or try again."; refreshTicket(); } }, 90000);
   refreshTicket();
 }
@@ -1331,11 +1427,24 @@ window.addEventListener("message", e => {
     if (m.error){ w.status = "Parts Finder: " + m.error; return refreshTicket(); }
     const fresh = m.results || [], qs = new Set(fresh.map(r => r.query));
     w.results = [...(w.results || []).filter(r => !qs.has(r.query)), ...fresh];
-    const groups = partGroups(m.ticket).filter(g => qs.has(g.query));
+    const origins = new Set([...qs].map(q => (w.verify || {})[q] || q));
+    const groups = partGroups(m.ticket).filter(g => origins.has(g.query));
     const filled = autoFill(m.ticket), sure = groups.filter(g => g.options[0] && g.options[0].conf >= 45).length;
-    w.status = `Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
+    const fl = getFlow(m.ticket);
+    for (const c of fl.lines.custom || []){ const o = groups.flatMap(g => g.options).find(o => o.url === c.url && o.price === c.unit_price); if (o){ c.pn = o.pn || c.pn; c.pnStores = o.pnStores || c.pnStores; c.speed = o.speed || c.speed; } }
+    if (w.phase === "local"){
+      const fast = groups.map(g => g.fastest).filter(Boolean), confirmed = groups.filter(g => g.options.some(o => o.local)).length;
+      w.status = `Part-number check: ${confirmed} of ${groups.length} part${groups.length === 1 ? "" : "s"} found at a local store with the same part number.${fast.length ? " Fastest: " + fast.map(o => `${o.speed.label} at ${o.store}${o.speed.where ? " (" + o.speed.where + ")" : ""} for ${money(o.price)}`).join("; ") + "." : ""} Check fit, then click ✓ Fits.`;
+    } else {
+      w.status = `Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
+    }
     if (m.closedTabs) w.status += ` Closed ${m.closedTabs} store tab${m.closedTabs === 1 ? "" : "s"}.`;
     persist(); refreshTicket();
+    // step 2: look the exact-fit part numbers up at local pickup stores (cross-check + same-day pickup)
+    if (w.phase !== "local"){
+      const vq = verifyQueries(m.ticket), todo = Object.fromEntries(Object.entries(vq).filter(([k, q]) => origins.has(q)));
+      if (Object.keys(todo).length) setTimeout(() => findOnline(m.ticket, Object.keys(todo), { storeGroup: "local", verify: todo }), 300);
+    }
   }
   if (m.type === "SHOPOS_PRODUCT" && w.linkReq === m.requestId){
     w.running = false; w.linkReq = null;
@@ -1355,7 +1464,7 @@ window.addEventListener("message", e => {
 });
 function orderListText(t, f){
   const job = findJob(t) || { vehicle: "" };
-  return [`Order list · ${t} · ${job.vehicle}`, ...(f.lines.custom || []).map(c => `[ ] ${c.qty} x ${c.name} @ ${money(c.unit_price)}${c.store ? " (" + c.store + ")" : ""}${c.url ? " " + c.url : ""}${c.suggested ? " [CHECK FIT]" : ""}`), "Web prices can change. Confirm fitment before buying."].join("\n");
+  return [`Order list · ${t} · ${job.vehicle}`, ...(f.lines.custom || []).map(c => `[ ] ${c.qty} x ${c.name}${c.pn ? " [part # " + c.pn + "]" : ""} @ ${money(c.unit_price)}${c.store ? " (" + c.store + (c.speed ? ", " + c.speed.label + (c.speed.where ? " at " + c.speed.where : "") : "") + ")" : ""}${c.url ? " " + c.url : ""}${c.suggested ? " [CHECK FIT]" : ""}`), "Web prices can change. Confirm fitment before buying."].join("\n");
 }
 
 /* ── Text-message approval (Twilio) ── */
