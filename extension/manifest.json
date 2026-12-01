@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shop-OS Parts Finder",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "For the Shop-OS receptionist: looks up special-order parts at online stores in background tabs (closed when done) and reads pasted product links. Never buys anything.",
   "permissions": [
     "tabs",

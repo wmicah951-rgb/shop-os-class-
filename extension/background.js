@@ -24,7 +24,7 @@ const STORES = [
 ];
 const DEFAULT_STORES = ["revzilla", "rmatv", "ebay", "partzilla", "autozone", "oreilly", "walmart"];
 const MAX_QUERIES = 4;
-const MAX_OPEN_TABS = 6; // at most this many store tabs open at once
+const MAX_OPEN_TABS = 3; // a few reusable tabs per search: each moves from store to store, then closes
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
@@ -58,19 +58,21 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
 
   const results = [];
   let closed = 0, next = 0;
-  async function worker() {
+  // open the worker tabs together and group them in ONE call, so a job never gets more than one tab group
+  const n = Math.min(MAX_OPEN_TABS, work.length), tabs = [];
+  for (let i = 0; i < n; i++) tabs.push(await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 }));
+  await groupForJob(ticket, vehicle, appTab.windowId, tabs.map(t => t.id)).catch(() => {});
+  async function worker(tabId) {
     while (next < work.length) {
       const j = work[next++];
-      const tab = await chrome.tabs.create({ url: j.store.url(j.q), active: false, windowId: appTab.windowId, index: 10000 });
-      await groupForJob(ticket, vehicle, appTab.windowId, [tab.id]).catch(() => {});
-      const r = await searchOne(tab.id, j.store, j.q);
-      results.push(r);
-      // always close: blocked stores are listed in the ticket with a link to open them by hand
-      await chrome.tabs.remove(tab.id).catch(() => {}); closed++;
+      await navigate(tabId, j.store.url(j.q));
+      results.push(await searchOne(tabId, j.store, j.q));
       progress(appTab.id, requestId, ticket, `Read ${results.length} of ${work.length} store searches…`);
     }
+    // always close: blocked stores are listed in the ticket with a link to open them by hand
+    await chrome.tabs.remove(tabId).catch(() => {}); closed++;
   }
-  await Promise.all(Array.from({ length: Math.min(MAX_OPEN_TABS, work.length) }, worker));
+  await Promise.all(tabs.map(t => worker(t.id)));
   chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_RESULTS", requestId, ticket, results, closedTabs: closed, storeGroup: storeGroup || "" });
 }
 
@@ -124,10 +126,26 @@ function typeSearch(q) {
 }
 
 const groupTitle = (ticket, vehicle) => `${ticket} · ${vehicle || ""}`.slice(0, 40);
-async function groupForJob(ticket, vehicle, windowId, tabIds) {
+/** Move a reused tab to a new page and wait until the NEW page starts loading (so we never read the old one). */
+async function navigate(tabId, url) {
+  await chrome.tabs.update(tabId, { url });
+  for (let i = 0; i < 20; i++) { const t = await chrome.tabs.get(tabId).catch(() => null); if (!t || t.status === "loading" || (t.pendingUrl || t.url || "").startsWith(url.slice(0, 30))) break; await sleep(100); }
+}
+// one job = one tab group: calls for the same ticket run one after another, never in parallel
+const groupLocks = new Map();
+function groupForJob(ticket, vehicle, windowId, tabIds) {
+  const run = (groupLocks.get(ticket) || Promise.resolve()).then(() => groupForJobNow(ticket, vehicle, windowId, tabIds));
+  groupLocks.set(ticket, run.catch(() => null));
+  return run;
+}
+async function groupForJobNow(ticket, vehicle, windowId, tabIds) {
   const { groups = {} } = await chrome.storage.session.get("groups");
   let existing = groups[ticket];
   if (existing != null) { try { await chrome.tabGroups.get(existing); } catch { existing = null; } }
+  if (existing == null) { // same title already in this window (e.g. after a reload): reuse it
+    const same = (await chrome.tabGroups.query({ windowId }).catch(() => [])).find(g => g.title === groupTitle(ticket, vehicle));
+    if (same) existing = same.id;
+  }
   const groupId = await chrome.tabs.group(existing != null ? { groupId: existing, tabIds } : { tabIds, createProperties: { windowId } });
   await chrome.tabGroups.update(groupId, { title: groupTitle(ticket, vehicle), color: "blue", collapsed: false });
   groups[ticket] = groupId;
@@ -295,4 +313,67 @@ function extractProductPage() {
   }
   if (!name) name = meta('meta[property="og:title"]') || ((document.querySelector("h1") || {}).textContent || "") || document.title;
   return { blocked: false, name: String(name).replace(/\s+/g, " ").trim().slice(0, 140), price: Math.round(price * 100) / 100, sku: String(sku).slice(0, 60), site: location.hostname.replace(/^www\./, "") };
+}
+
+// ---------- "Add all to cart": one click in Shop-OS puts every part from the same store in that store's cart ----------
+// Only runs when a person clicks the button in the ticket. It adds to the cart and stops there: it never checks out,
+// never clicks "buy now" or "place order", never fills payment or address. The person reviews the cart and orders.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg && msg.type === "CART" && sender.tab) fillCart(msg, sender.tab).catch(err => {
+    chrome.tabs.sendMessage(sender.tab.id, { type: "SHOPOS_CART", requestId: msg.requestId, ticket: msg.ticket, error: String(err && err.message || err), items: [] });
+  });
+});
+async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
+  const list = (Array.isArray(items) ? items : []).slice(0, 10).map(i => ({ url: String(i.url || ""), qty: Math.min(20, Math.max(1, Math.round(Number(i.qty) || 1))), name: String(i.name || "").slice(0, 120) }))
+    .filter(i => { try { return new URL(i.url).protocol === "https:"; } catch { return false; } });
+  if (!list.length) throw new Error("No store links to add.");
+  const host = new URL(list[0].url).hostname;
+  if (list.some(i => new URL(i.url).hostname !== host)) throw new Error("All parts in one cart must come from the same store.");
+  // Amazon has a documented multi-item cart link: one page, the person confirms there
+  const asins = list.map(i => (/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(i.url) || [])[1]);
+  if (/amazon\.com$/.test(host) && asins.every(Boolean)) {
+    const u = "https://www.amazon.com/gp/aws/cart/add.html?" + asins.map((a, k) => `ASIN.${k + 1}=${a}&Quantity.${k + 1}=${list[k].qty}`).join("&");
+    await chrome.tabs.create({ url: u, active: true, windowId: appTab.windowId });
+    return chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: list.map(i => ({ name: i.name, ok: true, note: "Confirm on Amazon's page" })), opened: true });
+  }
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 });
+  await groupForJob(ticket, vehicle, appTab.windowId, [tab.id]).catch(() => {});
+  const out = [];
+  for (const [k, it] of list.entries()) {
+    progress(appTab.id, requestId, ticket, `Adding ${k + 1} of ${list.length} to the ${store} cart…`);
+    await navigate(tab.id, it.url); await waitComplete(tab.id, 25000); await sleep(2500);
+    let r = { ok: false, note: "Couldn't find an Add to cart button" };
+    for (let tries = 0; tries < 3 && !r.ok; tries++) {
+      try { const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: addToCart, args: [it.qty] }); r = result || r; } catch (e) { r = { ok: false, note: "This store page can't be read by the extension" }; break; }
+      if (r.needsChoice || r.blocked) break;
+      if (!r.ok) await sleep(1500);
+    }
+    out.push({ name: it.name, url: it.url, ...r });
+    if (r.needsChoice || r.blocked) break; // leave that page open for the person
+  }
+  // show the store with the cart ready: the person reviews it and checks out themselves
+  await chrome.tabs.update(tab.id, { active: true });
+  chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: out, opened: true });
+}
+// Runs INSIDE a product page: set the quantity and click "Add to cart". Never anything that buys.
+function addToCart(qty) {
+  const text = (document.title + " " + (document.body ? document.body.innerText.slice(0, 3000) : "")).toLowerCase();
+  if (/captcha|are you a robot|not a robot|verify you are human|access denied|press & hold/.test(text)) return { ok: false, blocked: true, note: "The store showed a robot check" };
+  const NEVER = /buy (it )?now|checkout|check out|place order|pay now|1-click|one-click|express|subscribe/i;
+  const visible = el => !!(el.offsetParent || el.getClientRects().length) && !el.disabled && el.getAttribute("aria-disabled") !== "true";
+  const btns = [...document.querySelectorAll('button, input[type="submit"], a[role="button"], [data-testid*="add-to-cart" i], [id*="add-to-cart" i], [id*="addtocart" i]')]
+    .filter(visible).filter(b => { const t = (b.innerText || b.value || b.getAttribute("aria-label") || "").trim(); return /add to (cart|bag|basket)|add for pickup|add for delivery/i.test(t) && !NEVER.test(t) && t.length < 60; });
+  const btn = btns[0];
+  // a required size / color / fitment choice that is still empty: a person has to pick it
+  const unpicked = [...document.querySelectorAll("select")].filter(visible).filter(s => /size|color|colour|option|variant|fitment|year|model/i.test((s.name || "") + " " + (s.id || "") + " " + (s.getAttribute("aria-label") || "")) && (!s.value || /select|choose/i.test(s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : "")));
+  if (unpicked.length) return { ok: false, needsChoice: true, note: "Pick the size/option on this page, then add it to the cart" };
+  if (!btn) return { ok: false, note: "No Add to cart button found (out of stock or a different page layout)" };
+  const q = [...document.querySelectorAll('input[name*="qty" i], input[name*="quantity" i], input[aria-label*="quantity" i], select[name*="qty" i], select[name*="quantity" i]')].filter(visible)[0];
+  if (q && qty > 1) {
+    if (q.tagName === "SELECT") { const opt = [...q.options].find(o => Number(o.value) === qty); if (opt) q.value = opt.value; }
+    else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, String(qty));
+    q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  btn.click();
+  return { ok: true, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
 }

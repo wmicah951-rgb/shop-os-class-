@@ -184,3 +184,21 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal((await call({ action: "load", ws: id })).out.jobs.length, 0);
   console.log("cloud save ok");
 }
+
+// 14. Discounts and labor-rate changes: ticket editor only, taken off before tax, never below zero, never from the agent
+{
+  const { price, cleanEstimateInput } = await import("../lib/tools.js");
+  const { SNAPSHOT } = await import("../lib/shopdata.js");
+  const base = { labor_hours: 2, parts: [{ part_id: 35, qty: 1 }] };
+  const plain = price(SNAPSHOT, cleanEstimateInput(base), { allowCustom: true });
+  const pct = price(SNAPSHOT, cleanEstimateInput({ ...base, discount: { kind: "percent", value: 10, note: "Returning customer" } }), { allowCustom: true });
+  assert.equal(pct.discount_total, Math.round(plain.subtotal * 10) / 100);
+  assert.equal(pct.tax, Math.round((plain.subtotal - pct.discount_total) * SNAPSHOT.settings.taxRate * 100) / 100, "tax after discount");
+  const huge = price(SNAPSHOT, cleanEstimateInput({ ...base, discount: { kind: "amount", value: 99999 } }), { allowCustom: true });
+  assert.equal(huge.total, 0, "discount never makes it negative");
+  const agent = price(SNAPSHOT, { ...base, discount: { kind: "percent", value: 50 }, labor_rate: 1 });
+  assert.equal(agent.discount_total, 0); assert.equal(agent.labor.rate, SNAPSHOT.settings.laborRate, "agent path ignores discount and rate");
+  const rate = price(SNAPSHOT, cleanEstimateInput({ ...base, labor_rate: 90 }), { allowCustom: true });
+  assert.equal(rate.labor.total, 180);
+  console.log("discounts ok:", plain.total, "->", pct.total, "(10% off)");
+}

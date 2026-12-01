@@ -11,6 +11,7 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 - It never buys anything, never clicks "add to cart", and never logs in to any store.
 - If a store shows a robot check, it skips that store and tells you. It never tries to get around robot checks.
 - It only runs on the Shop-OS demo page and the stores listed below.
+- **Add all to cart** (only when you click it in a ticket): opens each part's page from that store one after another, clicks *Add to cart*, then shows you the store with your cart. It never checks out, never clicks *Buy now* or *Place order*, and never enters payment or address details. If a page needs a size or option, it stops there and leaves that page open for you. Amazon uses Amazon's own multi-item cart link instead.
 
 ## Install it (about 1 minute)
 
@@ -36,7 +37,7 @@ The search runs in two steps:
 
 If a store changes its search address and the page comes back "not found", the extension types the search into the store's own search box instead.
 
-After updating the files, open `chrome://extensions` and click the reload arrow on **Shop-OS Parts Finder** (version 1.4.0).
+After updating the files, open `chrome://extensions` and click the reload arrow on **Shop-OS Parts Finder** (version 1.5.0).
 
 Store pages change their layout over time. If a store stops returning results, its tab still opens in the job's group so you can read the price yourself.
 
