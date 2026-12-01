@@ -439,14 +439,49 @@ function loadStore(){
     const d = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (d){ S.sandbox = d.sandbox || []; S.flow = d.flow || {}; S.saved = d.sessions || {}; }
   } catch (e) {}
+  S.base = Object.fromEntries(Object.entries(S.flow).map(([t, f]) => [t, JSON.stringify(f)]));
 }
+/**
+ * Save without clobbering other open tabs: each job is merged on its own.
+ * A job this tab changed since it last synced is written; every other job keeps (and adopts) what's in storage.
+ */
 function persist(){
   try {
-    const sessions = { ...S.saved };
+    const cur = JSON.parse(localStorage.getItem(STORE_KEY) || "null") || {};
+    const theirs = cur.flow || {}, merged = {};
+    S.base = S.base || {};
+    for (const t of new Set([...Object.keys(theirs), ...Object.keys(S.flow), ...Object.keys(S.base)])){
+      const mine = S.flow[t], mineJ = mine ? JSON.stringify(mine) : null, baseJ = S.base[t] ?? null;
+      if (mineJ !== baseJ){ if (mine) merged[t] = mine; }          // changed (or deleted) in this tab
+      else if (theirs[t]) merged[t] = theirs[t];                    // unchanged here: keep the other tab's version
+    }
+    for (const [t, f] of Object.entries(merged)) if (S.flow[t] !== f) S.flow[t] = f;
+    for (const t of Object.keys(S.flow)) if (!merged[t]) delete S.flow[t];
+    const sandbox = [...(cur.sandbox || [])];
+    for (const j of S.sandbox) if (!sandbox.some(x => x.ticket === j.ticket)) sandbox.push(j);
+    S.sandbox = sandbox;
+    const sessions = { ...(cur.sessions || {}), ...S.saved };
     for (const [k, s] of Object.entries(S.sessions)) if (s.token && k !== "job:_new") sessions[k] = { token: s.token, turns: s.turns, maxTurns: s.maxTurns, estimate: s.estimate, estimateArgs: s.estimateArgs, drafts: s.drafts };
-    localStorage.setItem(STORE_KEY, JSON.stringify({ sandbox: S.sandbox, flow: S.flow, sessions }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ sandbox, flow: merged, sessions }));
+    S.base = Object.fromEntries(Object.entries(merged).map(([t, f]) => [t, JSON.stringify(f)]));
   } catch (e) {}
 }
+/** Another tab saved: adopt its jobs (unless this tab has unsaved changes to the same job) and redraw. */
+window.addEventListener("storage", e => {
+  if (e.key !== STORE_KEY || !e.newValue) return;
+  try {
+    const d = JSON.parse(e.newValue), theirs = d.flow || {};
+    let changed = false;
+    for (const t of new Set([...Object.keys(theirs), ...Object.keys(S.flow)])){
+      const mineJ = S.flow[t] ? JSON.stringify(S.flow[t]) : null, baseJ = (S.base || {})[t] ?? null;
+      if (mineJ !== baseJ) continue;
+      const theirJ = theirs[t] ? JSON.stringify(theirs[t]) : null;
+      if (theirJ !== mineJ){ if (theirs[t]) S.flow[t] = theirs[t]; else delete S.flow[t]; S.base[t] = theirJ ?? undefined; if (!theirJ) delete S.base[t]; changed = true; }
+    }
+    for (const j of d.sandbox || []) if (!S.sandbox.some(x => x.ticket === j.ticket)){ S.sandbox.push(j); changed = true; }
+    if (changed){ const { view } = parse(); if (view === "jobs" && parse().arg) refreshTicket(); else if (!document.activeElement || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(); }
+  } catch (err) {}
+});
 
 /* ── Job workflow ── */
 function getFlow(t){
@@ -1818,7 +1853,7 @@ function wire(){
   if (rb) rb.addEventListener("click", () => {
     if (rb.dataset.armed !== "1"){ rb.dataset.armed = "1"; rb.textContent = "Click again to erase everything"; return; }
     try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-    S.sandbox = []; S.flow = {}; S.sessions = {}; S.saved = {}; location.hash = "#/dashboard"; render();
+    S.sandbox = []; S.flow = {}; S.sessions = {}; S.saved = {}; S.base = {}; location.hash = "#/dashboard"; render();
   });
   const nf = $("newForm");
   if (nf){
