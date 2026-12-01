@@ -24,7 +24,12 @@ const STORES = [
 ];
 const DEFAULT_STORES = ["revzilla", "rmatv", "ebay", "partzilla", "autozone", "oreilly", "walmart"];
 const MAX_QUERIES = 4;
-const MAX_OPEN_TABS = 3; // a few reusable tabs per search: each moves from store to store, then closes
+const MAX_OPEN_TABS = 4; // a few reusable tabs per search: each moves from store to store, then closes
+const FIRST_TIER = ["ebay", "revzilla", "rmatv"]; // fastest, best-fitment stores go first; the rest only if no strong match yet
+const skipped = new Map(); // requestId -> Set of queries Shop-OS already has a strong match for
+chrome.runtime.onMessage.addListener(msg => {
+  if (msg && msg.type === "SKIP" && msg.requestId) { const set = skipped.get(msg.requestId) || new Set(); (msg.queries || []).forEach(q => set.add(q)); skipped.set(msg.requestId, set); }
+});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
@@ -53,7 +58,8 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
     throw new Error(!stores.length ? "No stores are turned on in the extension popup." : "Nothing to search for.");
   }
   const work = [];
-  for (const q of qs) for (const s of stores) work.push({ q, store: s });
+  const tier = s => FIRST_TIER.includes(s.id) ? 0 : 1;
+  for (const t of [0, 1]) for (const q of qs) for (const s of stores) if (tier(s) === t) work.push({ q, store: s });
   progress(appTab.id, requestId, ticket, `${storeGroup === "local" ? "Checking local pickup stores" : "Searching " + stores.length + " store" + (stores.length > 1 ? "s" : "")} for ${qs.length} part${qs.length > 1 ? "s" : ""} in tab group "${groupTitle(ticket, vehicle)}"…`);
 
   const results = [];
@@ -62,17 +68,22 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
   const n = Math.min(MAX_OPEN_TABS, work.length), tabs = [];
   for (let i = 0; i < n; i++) tabs.push(await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 }));
   await groupForJob(ticket, vehicle, appTab.windowId, tabs.map(t => t.id)).catch(() => {});
+  const t0 = Date.now();
   async function worker(tabId) {
     while (next < work.length) {
       const j = work[next++];
+      if ((skipped.get(requestId) || new Set()).has(j.q)) continue; // Shop-OS already has a strong match for this part
       await navigate(tabId, j.store.url(j.q));
-      results.push(await searchOne(tabId, j.store, j.q));
-      progress(appTab.id, requestId, ticket, `Read ${results.length} of ${work.length} store searches…`);
+      const r = await searchOne(tabId, j.store, j.q);
+      results.push(r);
+      // send each store's listings as soon as they're read, so the ticket fills in right away
+      chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_PARTIAL", requestId, ticket, result: r, seconds: Math.round((Date.now() - t0) / 1000) }).catch(() => {});
     }
     // always close: blocked stores are listed in the ticket with a link to open them by hand
     await chrome.tabs.remove(tabId).catch(() => {}); closed++;
   }
   await Promise.all(tabs.map(t => worker(t.id)));
+  skipped.delete(requestId);
   chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_RESULTS", requestId, ticket, results, closedTabs: closed, storeGroup: storeGroup || "" });
 }
 
@@ -98,14 +109,16 @@ async function searchOne(tabId, store, q) {
   }
 }
 async function readTab(tabId) {
-  await waitComplete(tabId, 25000);
-  // Store pages draw their product grid with JavaScript after loading: keep checking for up to ~12 s.
+  await waitComplete(tabId, 9000); // don't wait for every ad and tracker to finish
+  // Store pages draw their product grid with JavaScript after loading: check often, stop as soon as listings show up.
   let result = { items: [] };
-  for (let k = 0; k < 8; k++) {
-    await sleep(1500);
-    const [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId }, func: extractProducts });
+  for (let k = 0; k < 11; k++) {
+    await sleep(k === 0 ? 500 : 800);
+    let r = null;
+    try { [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId }, func: extractProducts }); } catch { continue; }
     result = r || result;
-    if (result.blocked || result.notFound || (result.items && result.items.length >= 4)) break;
+    const n = (result.items || []).length;
+    if (result.blocked || result.notFound || result.productPage || n >= 5 || (n >= 2 && k >= 3) || (result.noResults && k >= 2)) break;
   }
   return result;
 }

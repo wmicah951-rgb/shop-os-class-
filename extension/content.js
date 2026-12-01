@@ -7,6 +7,10 @@ window.addEventListener("message", e => {
     chrome.runtime.sendMessage({ type: "PRODUCT", ticket, url, requestId });
     return;
   }
+  if (e.source === window && e.data && e.data.type === "SHOPOS_SKIP") {
+    chrome.runtime.sendMessage({ type: "SKIP", requestId: String(e.data.requestId || ""), queries: Array.isArray(e.data.queries) ? e.data.queries.slice(0, 4).map(String) : [] });
+    return;
+  }
   if (e.source === window && e.data && e.data.type === "SHOPOS_CART_FILL") {
     const { ticket, vehicle, store, items, requestId } = e.data;
     chrome.runtime.sendMessage({ type: "CART", ticket, vehicle, store, items, requestId });
@@ -18,5 +22,5 @@ window.addEventListener("message", e => {
 });
 
 chrome.runtime.onMessage.addListener(msg => {
-  if (msg && (msg.type === "SHOPOS_RESULTS" || msg.type === "SHOPOS_PROGRESS" || msg.type === "SHOPOS_PRODUCT" || msg.type === "SHOPOS_CART")) window.postMessage(msg, location.origin);
+  if (msg && (msg.type === "SHOPOS_RESULTS" || msg.type === "SHOPOS_PROGRESS" || msg.type === "SHOPOS_PRODUCT" || msg.type === "SHOPOS_CART" || msg.type === "SHOPOS_PARTIAL")) window.postMessage(msg, location.origin);
 });
