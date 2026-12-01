@@ -92,3 +92,7 @@ node test/offline-test.js                           # no key needed
 ## License
 
 All rights reserved. See `LICENSE`. Shared for course review only.
+
+## Saving
+
+Work is saved in the browser and, through `POST /api/workspace`, in the shop database (demo table `demo_ws_jobs` only). The pill in the top bar shows "☁ Saved to database". Settings shows the private workspace code, which opens the same jobs on another device.

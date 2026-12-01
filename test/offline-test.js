@@ -163,3 +163,24 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal(lk2.ticket, "", "junk ticket dropped");
   console.log("agent-opened work order ok:", job.ticket);
 }
+
+// 13. Cloud save (memory mode): workspace codes, validation, newest copy wins, limits
+{
+  process.env.WORKSPACE_MEMORY = "1";
+  const { default: ws } = await import("../api/workspace.js");
+  const call = async body => { let code = 0, out; await ws({ method: "POST", body }, { setHeader() {}, status(c) { code = c; return this; }, json(j) { out = j; return this; } }); return { code, out }; };
+  const id = "abcdefghijklmnopqrstuvwxyz012345";
+  assert.equal((await call({ action: "load", ws: "short" })).code, 400, "bad workspace code refused");
+  const flow = { stage: "draft", lines: { labor_hours: 1, parts: [] }, history: [] };
+  let r = await call({ action: "save", ws: id, jobs: [{ ticket: "WO-912345", job: { vehicle: "2019 Yamaha YZ250F", symptoms: "hard start\u0007" }, flow, updated_at: 1000 }, { ticket: "DROP TABLE", flow, updated_at: 1 }] });
+  assert.equal(r.code, 200); assert.deepEqual(r.out.saved, ["WO-912345"]); assert.equal(r.out.rejected, 1);
+  r = await call({ action: "save", ws: id, jobs: [{ ticket: "WO-912345", flow: { ...flow, stage: "sent" }, updated_at: 500 }] });
+  assert.equal(r.out.newer.length, 1, "older copy does not overwrite a newer one");
+  r = await call({ action: "load", ws: id });
+  assert.equal(r.out.jobs.length, 1); assert.equal(r.out.jobs[0].flow.stage, "draft"); assert.equal(r.out.jobs[0].job.symptoms, "hard start");
+  const big = { stage: "draft", lines: { labor_hours: 0, parts: [] }, history: [{ what: "x".repeat(70000) }] };
+  assert.equal((await call({ action: "save", ws: id, jobs: [{ ticket: "WO-912346", flow: big, updated_at: 2 }] })).code, 400, "oversized job refused");
+  assert.equal((await call({ action: "clear", ws: id })).code, 200);
+  assert.equal((await call({ action: "load", ws: id })).out.jobs.length, 0);
+  console.log("cloud save ok");
+}

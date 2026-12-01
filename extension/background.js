@@ -65,13 +65,12 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup }, appTa
       await groupForJob(ticket, vehicle, appTab.windowId, [tab.id]).catch(() => {});
       const r = await searchOne(tab.id, j.store, j.q);
       results.push(r);
-      if (!r.blocked) { await chrome.tabs.remove(tab.id).catch(() => {}); closed++; }
+      // always close: blocked stores are listed in the ticket with a link to open them by hand
+      await chrome.tabs.remove(tab.id).catch(() => {}); closed++;
       progress(appTab.id, requestId, ticket, `Read ${results.length} of ${work.length} store searches…`);
     }
   }
   await Promise.all(Array.from({ length: Math.min(MAX_OPEN_TABS, work.length) }, worker));
-  const { groups = {} } = await chrome.storage.session.get("groups");
-  if (groups[ticket] != null && results.some(r => r.blocked)) chrome.tabGroups.update(groups[ticket], { collapsed: true }).catch(() => {});
   chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_RESULTS", requestId, ticket, results, closedTabs: closed, storeGroup: storeGroup || "" });
 }
 

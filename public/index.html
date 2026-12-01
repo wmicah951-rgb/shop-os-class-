@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612011200">
+<meta name="app-version" content="202612011300">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -327,6 +327,12 @@ table.t tbody tr:hover td{background:#eef4ff}
   .sidebar,.topbar{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.btn.sm{padding:4px 9px;font-size:12.5px;min-height:0}
+details.matchbox>summary{padding:9px 12px}details.matchbox[open]>summary{border-bottom:1px solid var(--border)}
+details.orderlist>summary{list-style:revert}
+.pill.cloud{font-size:12px;text-decoration:none;color:var(--muted-fg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.cloud.ok{color:#15803d;border-color:#86efac;background:#f0fdf4}.pill.cloud.busy{color:#1d4ed8;border-color:#93c5fd}.pill.cloud.bad{color:#b45309;border-color:#fcd34d;background:#fffbeb}
+@media (prefers-color-scheme: dark){.pill.cloud.ok{background:transparent;color:#4ade80;border-color:#166534}.pill.cloud.bad{background:transparent;color:#fbbf24}}
 </style>
 </head>
 <body>
@@ -344,6 +350,7 @@ table.t tbody tr:hover td{background:#eef4ff}
     <button class="menu-btn" id="menuBtn" aria-label="Open menu"><span data-i="menu"></span></button>
     <h1 id="title">Dashboard</h1>
     <span class="pill demo hide-sm"><span data-i="shield"></span>Public demo · sandbox data</span>
+    <a class="pill cloud" id="cloudPill" href="#/settings" title="Where your jobs are saved">Saved in this browser</a>
     <span class="grow"></span>
     <button class="btn" id="howBtn"><span data-i="info"></span><span class="hide-sm">How this works</span></button>
     <a class="btn hide-sm" href="https://shop21-zeta.vercel.app/" target="_blank" rel="noopener">Full app <span data-i="ext"></span></a>
@@ -452,7 +459,7 @@ function persist(){
     S.base = S.base || {};
     for (const t of new Set([...Object.keys(theirs), ...Object.keys(S.flow), ...Object.keys(S.base)])){
       const mine = S.flow[t], mineJ = mine ? JSON.stringify(mine) : null, baseJ = S.base[t] ?? null;
-      if (mineJ !== baseJ){ if (mine) merged[t] = mine; }          // changed (or deleted) in this tab
+      if (mineJ !== baseJ){ if (mine){ mine.updatedAt = Date.now(); merged[t] = mine; } }          // changed (or deleted) in this tab
       else if (theirs[t]) merged[t] = theirs[t];                    // unchanged here: keep the other tab's version
     }
     for (const [t, f] of Object.entries(merged)) if (S.flow[t] !== f) S.flow[t] = f;
@@ -465,6 +472,77 @@ function persist(){
     localStorage.setItem(STORE_KEY, JSON.stringify({ sandbox, flow: merged, sessions }));
     S.base = Object.fromEntries(Object.entries(merged).map(([t, f]) => [t, JSON.stringify(f)]));
   } catch (e) {}
+  scheduleCloudSave();
+}
+
+/* ── Cloud save: jobs are also kept in the shop database (demo tables only), under this browser's private workspace code.
+      Open the same workspace on another device with the code from Settings. ── */
+const WS_KEY = "shopos-ws", WS_RE = /^[A-Za-z0-9_-]{22,48}$/;
+const CLOUD = { ws: null, synced: {}, status: "local", at: 0, timer: null, storage: "", err: "" };
+function wsCode(){
+  try {
+    let c = localStorage.getItem(WS_KEY);
+    if (!c || !WS_RE.test(c)){ const b = new Uint8Array(24); crypto.getRandomValues(b); c = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); localStorage.setItem(WS_KEY, c); }
+    return c;
+  } catch (e) { return null; }
+}
+async function cloudCall(body){
+  const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ws: CLOUD.ws, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "Save failed"), { status: r.status });
+  return d;
+}
+function paintCloud(){
+  const el = $("cloudPill"); if (!el) return;
+  const st = CLOUD.status;
+  el.className = "pill cloud " + (st === "saved" ? "ok" : st === "saving" ? "busy" : st === "offline" ? "bad" : "");
+  el.textContent = st === "saved" ? `☁ Saved to database${CLOUD.at ? " · " + new Date(CLOUD.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}` : st === "saving" ? "☁ Saving…" : st === "offline" ? "Not saved online · kept in this browser" : "Saved in this browser";
+  el.title = st === "offline" ? (CLOUD.err || "The database didn't answer. Your work is safe in this browser and will be saved when it's back.") : "Where your jobs are saved. Click for your workspace code.";
+}
+/** Take jobs from the database into this browser (only where this tab has no newer unsaved change). */
+function adoptRemote(rows){
+  let changed = false;
+  try {
+    const cur = JSON.parse(localStorage.getItem(STORE_KEY) || "null") || { sandbox: [], flow: {}, sessions: {} };
+    cur.flow = cur.flow || {}; cur.sandbox = cur.sandbox || [];
+    for (const row of rows || []){
+      const t = row.ticket, local = S.flow[t], dirty = local && JSON.stringify(local) !== (S.base || {})[t];
+      if (row.job && !S.sandbox.some(x => x.ticket === t)){ S.sandbox.push(row.job); if (!cur.sandbox.some(x => x.ticket === t)) cur.sandbox.push(row.job); changed = true; }
+      if (dirty || (local && (local.updatedAt || 0) >= row.updated_at)) continue;
+      S.flow[t] = row.flow; cur.flow[t] = row.flow; S.base[t] = JSON.stringify(row.flow); CLOUD.synced[t] = S.base[t]; changed = true;
+    }
+    if (changed) localStorage.setItem(STORE_KEY, JSON.stringify(cur));
+  } catch (e) {}
+  return changed;
+}
+async function cloudLoad(){
+  CLOUD.ws = wsCode(); if (!CLOUD.ws) return;
+  try {
+    const d = await cloudCall({ action: "load" });
+    CLOUD.storage = d.storage;
+    for (const row of d.jobs || []) if (S.flow[row.ticket] && JSON.stringify(S.flow[row.ticket]) === JSON.stringify(row.flow)) CLOUD.synced[row.ticket] = JSON.stringify(row.flow);
+    if (adoptRemote(d.jobs)){ const { view, arg } = parse(); if (view === "jobs" && arg) refreshTicket(); else render(); }
+    CLOUD.status = d.storage === "database" ? "saved" : "local"; CLOUD.at = Date.now();
+  } catch (e) { CLOUD.status = "offline"; CLOUD.err = e.message; }
+  paintCloud();
+  scheduleCloudSave();
+}
+function scheduleCloudSave(delay = 1200){ if (!CLOUD.ws) return; clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudSave, delay); }
+async function cloudSave(){
+  const dirty = Object.entries(S.flow).filter(([t, f]) => f && f.touched && /^(WO|INV)-/.test(t) && JSON.stringify(f) !== CLOUD.synced[t]).slice(0, 25);
+  if (!dirty.length) return;
+  CLOUD.status = "saving"; paintCloud();
+  try {
+    const d = await cloudCall({ action: "save", jobs: dirty.map(([t, f]) => ({ ticket: t, job: S.sandbox.find(x => x.ticket === t) || null, flow: f, updated_at: f.updatedAt || Date.now() })) });
+    for (const [t, f] of dirty) if ((d.saved || []).includes(t)) CLOUD.synced[t] = JSON.stringify(f);
+    if ((d.newer || []).length && adoptRemote(d.newer)) refreshTicket();
+    CLOUD.storage = d.storage; CLOUD.status = d.storage === "database" ? "saved" : "local"; CLOUD.at = Date.now();
+    if (dirty.length === 25) scheduleCloudSave(300);
+  } catch (e) {
+    CLOUD.status = "offline"; CLOUD.err = e.message;
+    if (e.status !== 400 && e.status !== 413) scheduleCloudSave(20000);
+  }
+  paintCloud();
 }
 /** Another tab saved: adopt its jobs (unless this tab has unsaved changes to the same job) and redraw. */
 window.addEventListener("storage", e => {
@@ -1361,10 +1439,10 @@ function autoFill(t){
 function pWebParts(t, f, ed){
   (f.lines.custom || []).forEach(c => { const n = cleanListingName(c.name); if (n && n !== c.name) c.name = n; });
   const job = findJob(t) || { vehicle: "" }, w = S.web[t] || {}, custom = f.lines.custom || [], groups = partGroups(t);
-  let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>. Shop-OS searches online parts stores for <b>that exact part on a ${esc(job.vehicle)}</b>, scores every listing, and fills in the best match. Check it fits, then click <b>✓ Fits</b>.</p>`;
+  let h = `<p class="muted small" style="margin:0">Type a part and press <b>Enter</b>: exact fit for this ${esc(job.vehicle)} online, then the same part number at local stores for pickup.</p>`;
   if (ed){
     h += `<div class="searchbar"><span class="muted">${icon("search")}</span><span class="vehicle-tag">${esc(job.vehicle)}</span><label class="sr" for="webQ">Part to look up</label><input id="webQ" placeholder="+ part name, e.g. oil filter, front brake pads, battery" autocomplete="off"><button class="btn primary" data-act="web-find" ${w.running ? "disabled" : ""}>Find price</button></div>`;
-    h += `<div class="addrow" style="grid-template-columns:minmax(0,1fr) auto"><label class="sr" for="linkQ">Product link</label><input class="in" id="linkQ" type="url" placeholder="…or paste a product link from any parts store" autocomplete="off"><button class="btn" data-act="link-add">${icon("ext")}Add from link</button></div>`;
+    h += `<details class="small"${w.linkOpen ? " open" : ""}><summary class="muted" style="cursor:pointer">Have a product link? Add it directly</summary><div class="addrow" style="grid-template-columns:minmax(0,1fr) auto;margin-top:6px"><label class="sr" for="linkQ">Product link</label><input class="in" id="linkQ" type="url" placeholder="Paste a product link from any parts store" autocomplete="off"><button class="btn" data-act="link-add">${icon("ext")}Add from link</button></div></details>`;
     if (!extReady()) h += `<div class="banner warn small">${icon("info")}<span>Online lookup runs through the <b>Shop-OS Parts Finder</b> Chrome extension, which isn't active in this browser. You can still add parts by hand below. <a href="https://github.com/wmicah951-rgb/shop-os-class-/tree/main/extension#readme" target="_blank" rel="noopener">How to install it</a></span></div>`;
   }
   if (w.status) h += `<div class="banner small${w.running ? "" : " ok"}">${w.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon("check")}<span>${esc(w.status)}</span></div>`;
@@ -1376,7 +1454,12 @@ function pWebParts(t, f, ed){
       <td style="white-space:nowrap">${ed && c.suggested ? `<button class="btn ok" data-act="confirm-custom" data-i="${i}">✓ Fits</button> ` : ""}${ed ? `<button class="iconbtn" data-act="rm-custom" data-i="${i}" aria-label="Remove ${esc(c.name)}">${icon("x", 14)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
   if (ed) for (const [gi, g] of groups.map((g, i) => [i, g]).reverse()){
     const inUse = custom.find(c => c.query === g.query);
-    h += `<div class="matchbox"><div class="matchbox-h">Matches for <b>“${esc(g.part)}”</b> <span class="muted">· best first</span>${g.blocked.length ? `<span class="muted small"> · ${esc(g.blocked.join(", "))} showed a robot check</span>` : ""}</div>`;
+    const idx = o => g.options.indexOf(o), isUsed = o => inUse && inUse.url === o.url && inUse.unit_price === o.price;
+    const quick = [[g.fastest, "⚡ Use fastest"], [g.cheapest, "Use cheapest"]].filter(([o], i, a) => o && !isUsed(o) && !(i === 1 && a[0][0] === o))
+      .map(([o, label]) => `<button class="btn sm" data-act="add-opt" data-g="${gi}" data-o="${idx(o)}" title="${esc(o.name)}">${label} · ${money(o.price)}</button>`).join("");
+    const best = g.options[0];
+    h += `<details class="matchbox"${inUse ? "" : " open"}><summary class="matchbox-h" style="cursor:pointer;list-style:revert"><b>${esc(g.part)}</b> <span class="muted">· ${g.options.length} match${g.options.length === 1 ? "" : "es"}${inUse ? " · on estimate: " + money(inUse.unit_price) + " " + esc(inUse.store || "") : best ? " · best " + money(best.price) + " " + esc(best.store) : ""}</span>${g.blocked.length ? `<span class="muted small"> · robot check at ${g.searches.filter(r => r.blocked).map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.store)} ↗</a>`).join(", ")} (open to look by hand)</span>` : ""}</summary>`;
+    if (quick) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0">${quick}</div>`;
     if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree.</b> Top matches from the same brand list different part numbers. Check the service manual or the OEM parts diagram before ordering.</span></div>`;
     if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
     if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
@@ -1384,7 +1467,7 @@ function pWebParts(t, f, ed){
       const added = inUse && inUse.url === o.url && inUse.unit_price === o.price;
       return `<div class="matchrow" style="flex-wrap:wrap">${confChip(o)}<span class="ellip" style="flex:1;min-width:0"><a href="${esc(o.url)}" target="_blank" rel="noopener" title="${esc((o.reasons || []).join(" · "))}">${esc(o.name)}</a><span class="muted small"> · ${esc(o.store)}</span></span>${pnChip(o)}${speedChip(o.speed)}<b class="mono">${money(o.price)}</b>${added ? `<span class="badge s-green">on estimate</span>` : `<button class="btn" data-act="add-opt" data-g="${gi}" data-o="${oi}">${inUse ? "Use instead" : "Add"}</button>`}</div>`;
     }).join("");
-    h += `</div>`;
+    h += `</details>`;
   }
   const pre = w.prefill || {};
   if (ed) h += `<details class="small"${pre.url ? " open" : ""}><summary class="muted" style="cursor:pointer">Add a special-order part by hand</summary>
@@ -1393,8 +1476,8 @@ function pWebParts(t, f, ed){
         <label class="sr" for="cPrice">Price</label><input class="in" id="cPrice" type="number" min="0" step="0.01" placeholder="Price">
         <label class="sr" for="cUrl">Store link</label><input class="in" id="cUrl" type="url" placeholder="https:// store link (optional)" value="${esc(pre.url || "")}">
         <button class="btn" data-act="custom-add">Add</button></div></details>`;
-  if (custom.length) h += `<div class="orderlist"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Order list</b><span class="muted small">a person buys these · nothing is ordered automatically</span><span class="grow"></span><button class="btn" data-act="order-copy">Copy order list</button></div>
-      ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)}${c.pn ? " (part # " + esc(c.pn) + ")" : ""} · ${money(c.unit_price)}${c.speed ? " · " + esc(c.speed.label + (c.speed.where ? " at " + c.speed.where : "")) : ""} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</div>`;
+  if (custom.length) h += `<details class="orderlist"><summary style="cursor:pointer"><b>Order list</b> <span class="muted small">· ${custom.length} part${custom.length === 1 ? "" : "s"} to buy after the customer approves · nothing is ordered automatically</span></summary><div style="display:flex;justify-content:flex-end;margin:6px 0"><button class="btn" data-act="order-copy">Copy order list</button></div>
+      ${custom.map(c => `<div class="small">☐ ${c.qty} × ${esc(c.name)}${c.pn ? " (part # " + esc(c.pn) + ")" : ""} · ${money(c.unit_price)}${c.speed ? " · " + esc(c.speed.label + (c.speed.where ? " at " + c.speed.where : "")) : ""} ${c.url ? `· <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.store || "store")} ↗</a>` : ""}${c.suggested ? ' <span class="badge s-amber">check fit</span>' : ""}</div>`).join("")}</details>`;
   return h;
 }
 /** Ask the extension to search. With no queries, uses the typed part + this bike. */
@@ -1569,7 +1652,8 @@ const PART_STEPS = { shelf: ["On shelf", "Pulled", "Installed"], order: ["Needed
 const STEP_TONE = { "On shelf": "s-gray", Pulled: "s-blue", Needed: "s-red", Ordered: "s-amber", Arrived: "s-blue", Installed: "s-green" };
 function workItems(f){
   const L = f.sent && f.sent.lines; if (!L) return [];
-  return L.parts.map((p, i) => ({ key: "i" + i, name: p.name, qty: p.qty, special: !!p.custom, fee: !!p.fee, url: p.url || "" })).filter(x => !x.fee);
+  const extra = (f.lines && f.lines.custom) || [];
+  return L.parts.map((p, i) => { const c = p.custom ? extra.find(x => x.url === p.url && x.name === p.name) : null; return { key: "i" + i, name: p.name, qty: p.qty, special: !!p.custom, fee: !!p.fee, url: p.url || "", store: p.store || (c && c.store) || "", pn: (c && c.pn) || "", speed: (c && c.speed) || null }; }).filter(x => !x.fee);
 }
 function partState(f, it){ const s = (f.track || {})[it.key] || { i: 0 }; const steps = PART_STEPS[it.special ? "order" : "shelf"]; return { i: s.i, at: s.at || null, ref: s.ref || "", steps, label: steps[s.i] }; }
 const partsReady = f => workItems(f).every(it => partState(f, it).i >= (it.special ? 2 : 1));
@@ -1588,7 +1672,7 @@ function pWork(t, f){
   const done = items.filter(it => { const s = partState(f, it); return s.i === s.steps.length - 1; }).length;
   const rows = items.map(it => {
     const s = partState(f, it), last = s.i >= s.steps.length - 1, next = s.steps[s.i + 1];
-    return `<tr><td><div style="font-weight:600">${esc(it.name)}</div><div class="small muted">${it.special ? "Special order" : "From the shop's shelf"}${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener">store page ↗</a>` : ""}${s.ref ? ` · order #${esc(s.ref)}` : ""}</div></td>
+    return `<tr><td><div style="font-weight:600">${esc(it.name)}</div><div class="small muted">${it.special ? "Special order" + (it.store ? " · " + esc(it.store) : "") : "From the shop's shelf"}${it.pn ? " · part # " + esc(it.pn) : ""}${it.speed ? " · " + esc(it.speed.label + (it.speed.where ? " at " + it.speed.where : "")) : ""}${s.ref ? ` · order #${esc(s.ref)}` : ""}</div>${it.special && it.url && s.i === 0 ? `<a class="btn sm primary" style="margin-top:6px" href="${esc(it.url)}" target="_blank" rel="noopener">Buy at ${esc(it.store || "store")} ↗</a>` : ""}</td>
       <td class="num">${it.qty}</td>
       <td><span class="badge ${STEP_TONE[s.label] || "s-gray"}">${esc(s.label)}</span>${s.at ? `<div class="muted small">${when(s.at)}</div>` : ""}</td>
       <td style="white-space:nowrap">${ed && !last ? `<button class="btn" data-act="part-next" data-k="${it.key}">Mark ${esc(next.toLowerCase())}</button>` : last ? `<span class="muted small">${icon("check", 13)} done</span>` : ""}</td></tr>`;
@@ -1828,7 +1912,7 @@ function onTicketClick(e){
   if (act === "fit-online" && editable(f)){ const qs = f.lines.parts.map(p => fitCheckQuery(t, p.part_id)).filter(Boolean); if (qs.length) findOnline(t, qs); return; }
   if (act === "custom-add" && editable(f)){ const name = ($("cName").value || "").trim(), pr = Number($("cPrice").value), url = ($("cUrl").value || "").trim(); if (!name || !(pr > 0)){ $("cName").focus(); return; } (f.lines.custom = f.lines.custom || []).push({ name: name.slice(0, 120), qty: 1, unit_price: Math.round(pr * 100) / 100, url: /^https:\/\//.test(url) ? url : "", store: "" }); f.edited = true; logEvent(t, "You", "Added special-order part " + name + " by hand at " + money(pr) + "."); paintPanel(t); reprice(t); return; }
   if (act === "confirm-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)]; if (c){ c.suggested = false; logEvent(t, "You", "Checked that " + c.name + " fits. Kept it at " + money(c.unit_price) + "."); persist(); paintPanel(t); paintHead(t); } return; }
-  if (act === "add-opt" && editable(f)){ const g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (!o) return; f.lines.custom = f.lines.custom || []; const i = f.lines.custom.findIndex(c => c.query === g.query), lk = f.lookups && f.lookups.parts.find(p => p.search === g.query); const line = { name: o.name, qty: i >= 0 ? f.lines.custom[i].qty : (lk ? lk.qty : 1), unit_price: o.price, url: o.url, store: o.store, query: g.query, conf: o.conf, level: o.level, reasons: o.reasons, suggested: false }; if (i >= 0) f.lines.custom[i] = line; else f.lines.custom.push(line); f.edited = true; logEvent(t, "You", (i >= 0 ? "Switched to " : "Added ") + o.name + " from " + o.store + " at " + money(o.price) + " (" + o.conf + "% match)."); paintPanel(t); paintHead(t); reprice(t); return; }
+  if (act === "add-opt" && editable(f)){ const g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (!o) return; f.lines.custom = f.lines.custom || []; const i = f.lines.custom.findIndex(c => c.query === g.query), lk = f.lookups && f.lookups.parts.find(p => p.search === g.query); const line = { name: o.name, qty: i >= 0 ? f.lines.custom[i].qty : (lk ? lk.qty : 1), unit_price: o.price, url: o.url, store: o.store, query: g.query, conf: o.conf, level: o.level, reasons: o.reasons, suggested: false, pn: o.pn || "", pnStores: o.pnStores || 0, speed: o.speed || null }; if (i >= 0) f.lines.custom[i] = line; else f.lines.custom.push(line); f.edited = true; logEvent(t, "You", (i >= 0 ? "Switched to " : "Added ") + o.name + " from " + o.store + " at " + money(o.price) + " (" + o.conf + "% match)."); paintPanel(t); paintHead(t); reprice(t); return; }
   if (act === "swap-custom" && editable(f)){ const c = (f.lines.custom || [])[Number(b.dataset.i)], g = partGroups(t)[Number(b.dataset.g)], o = g && g.options[Number(b.dataset.o)]; if (c && o){ Object.assign(c, { name: o.name, unit_price: o.price, url: o.url, store: o.store, suggested: false }); f.edited = true; logEvent(t, "You", "Picked " + o.name + " from " + o.store + " at " + money(o.price) + " instead."); paintPanel(t); reprice(t); } return; }
   if (act === "link-add" && editable(f)){ const url = (($("linkQ") || {}).value || "").trim(); if (!/^https:\/\/\S+\.\S+/.test(url)){ S.web[t] = { ...(S.web[t] || {}), status: "Paste a full product link that starts with https://" }; return refreshTicket(); } if (!extReady()){ S.web[t] = { ...(S.web[t] || {}), prefill: { url }, status: "The Parts Finder extension isn't active, so the link can't be read. It's filled in below: type the name and price." }; return refreshTicket(); } const requestId = Math.random().toString(36).slice(2); S.web[t] = { ...(S.web[t] || {}), running: true, linkReq: requestId, status: "Reading the product page in a background tab…" }; window.postMessage({ type: "SHOPOS_LINK", ticket: t, url, requestId }, location.origin); setTimeout(() => { const w = S.web[t]; if (w && w.linkReq === requestId){ w.running = false; w.linkReq = null; w.prefill = { url }; w.status = "The page took too long to read. The link is filled in below: type the name and price."; refreshTicket(); } }, 45000); return refreshTicket(); }
   if (act === "fee-add" && editable(f)){ const p = FEE_PRESETS().find(x => x.key === b.dataset.preset); if (!p) return; (f.lines.fees = f.lines.fees || []).push({ name: p.name, qty: 1, unit_price: p.unit_price }); f.edited = true; f.touched = true; logEvent(t, "You", "Added a charge: " + (p.name || "other") + (p.unit_price ? " " + money(p.unit_price) : "") + "."); paintPanel(t); reprice(t); const i = f.lines.fees.length - 1; const el = $(p.unit_price ? "fn" + i : (p.name ? "fp" + i : "fn" + i)); if (el) el.focus(); return; }
@@ -1863,13 +1947,35 @@ function vMechanics(){
     <div class="bar"><i style="width:${(m.availableHours / max) * 100}%"></i></div>
   </div></div>`).join("")}</div>`;
 }
+/** Shelf parts promised to open jobs (approved or in progress, not yet installed). */
+function reservedParts(){
+  const out = {};
+  for (const f of Object.values(S.flow)){
+    if (!f || !["approved", "in_progress"].includes(f.stage) || !f.sent) continue;
+    f.sent.lines.parts.forEach((p, i) => { if (!p.part_id || p.custom || p.fee) return; const st = partState(f, { key: "i" + i, special: false }); if (st.i < 2) out[p.part_id] = (out[p.part_id] || 0) + p.qty; });
+  }
+  return out;
+}
 function vInventory(params){
   const q = (params.get("q") || "").toLowerCase();
-  const inv = (S.shop.inventory || []).filter(p => !q || `${p.name} ${p.partNumber} ${p.category}`.toLowerCase().includes(q));
+  const all = S.shop.inventory || [], res = reservedParts();
+  const inv = all.filter(p => !q || `${p.name} ${p.partNumber} ${p.category}`.toLowerCase().includes(q));
+  const avail = p => p.quantity - (res[p.id] || 0);
+  const reorder = all.filter(p => avail(p) <= 2).map(p => ({ p, qty: Math.max(1, 6 - avail(p)) }));
+  const value = all.reduce((a, p) => a + p.quantity * p.unitCost, 0), reservedN = Object.values(res).reduce((a, n) => a + n, 0);
+  const tile = (label, v, tone) => `<div class="card"><div class="card-b"><div class="muted small">${label}</div><div style="font-size:22px;font-weight:700${tone ? ";color:var(--" + tone + ")" : ""}">${v}</div></div></div>`;
+  const ask = "Look at our inventory and tell me what to reorder this week and why. Check stock on our low items and which jobs use them.";
+  const reorderText = reorder.map(({ p, qty }) => `[ ] ${qty} x ${p.name} (${p.partNumber}) · on hand ${p.quantity}, available ${avail(p)}`).join("\n");
   return `
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">
+    ${tile("Parts on the shelf", all.reduce((a, p) => a + p.quantity, 0))}${tile("Stock value (cost)", money0(value))}${tile("Promised to open jobs", reservedN, reservedN ? "warn" : "")}${tile("Need reorder", reorder.length, reorder.length ? "bad" : "")}
+  </div>
+  ${reorder.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Reorder list</h2><span class="sub">available = on hand − promised to approved jobs</span><span class="grow"></span><button class="btn" id="reorderCopy" data-text="${esc(reorderText)}">Copy list</button><a class="btn" href="#/agent?q=${encodeURIComponent(ask)}">${icon("agent")}Ask the agent</a></div><div class="card-b" style="display:flex;flex-direction:column;gap:6px">
+    ${reorder.map(({ p, qty }) => `<div class="matchrow" style="flex-wrap:wrap"><span class="badge ${avail(p) <= 0 ? "s-red" : "s-amber"}">${avail(p) <= 0 ? "Out" : avail(p) + " left"}</span><span style="flex:1;min-width:0"><b>${esc(p.name)}</b> <span class="muted small mono">${esc(p.partNumber)}</span></span><span class="small">order <b>${qty}</b></span><a class="btn sm" href="https://www.revzilla.com/search?query=${encodeURIComponent(p.partNumber)}" target="_blank" rel="noopener">RevZilla ↗</a><a class="btn sm" href="https://www.rockymountainatvmc.com/search/go?w=${encodeURIComponent(p.partNumber)}" target="_blank" rel="noopener">Rocky Mtn ↗</a></div>`).join("")}
+  </div></div>` : ""}
   <div class="toolbar"><label class="search">${icon("search")}<input id="invQ" placeholder="Search parts" value="${esc(params.get("q") || "")}" aria-label="Search parts"></label><span class="muted" style="font-size:12px">The agent searches this same catalog with its search_inventory tool.</span></div>
-  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th>Part #</th><th>Category</th><th class="num">In stock</th><th class="num">Unit cost</th></tr></thead><tbody>
-    ${inv.map(p => `<tr><td style="font-weight:500">${esc(p.name)}</td><td class="mono">${esc(p.partNumber)}</td><td>${esc(p.category)}</td><td class="num">${p.quantity <= 2 ? `<span class="badge s-amber">${p.quantity} low</span>` : p.quantity}</td><td class="num">${money(p.unitCost)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No parts match.</td></tr>`}
+  <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Part</th><th>Part #</th><th>Category</th><th class="num">On hand</th><th class="num">Promised</th><th class="num">Available</th><th class="num">Unit cost</th></tr></thead><tbody>
+    ${inv.map(p => `<tr><td style="font-weight:500">${esc(p.name)}</td><td class="mono">${esc(p.partNumber)}</td><td>${esc(p.category)}</td><td class="num">${p.quantity}</td><td class="num">${res[p.id] || ""}</td><td class="num">${avail(p) <= 2 ? `<span class="badge ${avail(p) <= 0 ? "s-red" : "s-amber"}">${avail(p)} low</span>` : avail(p)}</td><td class="num">${money(p.unitCost)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No parts match.</td></tr>`}
   </tbody></table></div></div>`;
 }
 function vSettings(){
@@ -1879,11 +1985,17 @@ function vSettings(){
     <dt>Shop</dt><dd>${esc(st.shopName || "Shop OS Demo")}</dd><dt>Default labor rate</dt><dd>${money(st.laborRate)}/h</dd><dt>Diagnostic rate</dt><dd>${money(st.diagnosticRate)}/h</dd>
     <dt>Sales tax</dt><dd>${((st.taxRate || 0) * 100).toFixed(1)}%</dd><dt>Confidence floor</dt><dd>${st.minConfidence ?? 0.65} (below this the agent recommends a diagnostic)</dd></dl></div></div>
     <div class="card"><div class="card-h"><h2>Demo data</h2></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
-      <p class="muted" style="margin:0">Your sandbox jobs, estimates, approvals, invoices and agent chats are saved in this browser only. Nobody else sees them.</p>
+      <p class="muted" style="margin:0">Your jobs, estimates, approvals, parts, time and payments are saved in this browser <b>and</b> in the shop database (separate demo tables, never the real Shop-OS records). Agent chats stay in this browser.</p>
+      <div class="small"><b>Status:</b> <span id="cloudSet">${esc(CLOUD.status === "saved" ? "Saved to the database" : CLOUD.status === "offline" ? "Database not reachable right now: saved in this browser" : "Saved in this browser")}</span></div>
+      <div><b>Your workspace code</b> <span class="muted small">works like a password: anyone with it can open these jobs</span></div>
+      <div class="addrow" style="grid-template-columns:minmax(0,1fr) auto auto;margin:0"><label class="sr" for="wsShow">Workspace code</label><input class="in mono" id="wsShow" type="password" readonly value="${esc(CLOUD.ws || "")}"><button class="btn" id="wsReveal">Show</button><button class="btn" id="wsCopy">Copy</button></div>
+      <div><b>Open your jobs on another device</b></div>
+      <div class="addrow" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><label class="sr" for="wsJoin">Paste a workspace code</label><input class="in mono" id="wsJoin" placeholder="Paste the code from your other device" autocomplete="off"><button class="btn primary" id="wsUse">Use this code</button></div>
+      <div class="small muted" id="wsMsg"></div>
       <div><button class="btn danger" id="resetBtn">Erase my demo data</button></div></div></div>
   </div>
     <div class="card"><div class="card-h"><h2>AI agent guardrails</h2></div><div class="card-b"><dl class="kv">
-    <dt>Messages / chat</dt><dd>12</dd><dt>Tool calls / message</dt><dd>10</dd><dt>Tokens / answer</dt><dd>1,200</dd><dt>Sandbox jobs / chat</dt><dd>3</dd><dt>Agent action that needs you</dt><dd>save_draft_estimate (Approve / Reject card)</dd><dt>Customer gate</dt><dd>estimate must be approved before work or invoice</dd><dt>Prices</dt><dd>always computed on the server from shop data</dd><dt>Writes to Shop-OS</dt><dd>none (sandbox only)</dd></dl></div></div></div>`;
+    <dt>Messages / chat</dt><dd>12</dd><dt>Tool calls / message</dt><dd>10</dd><dt>Tokens / answer</dt><dd>1,200</dd><dt>Sandbox jobs / chat</dt><dd>3</dd><dt>Agent actions that need you</dt><dd>create_work_order and save_draft_estimate (Approve / Reject card)</dd><dt>Customer gate</dt><dd>estimate must be approved before work or invoice</dd><dt>Prices</dt><dd>always computed on the server from shop data</dd><dt>Writes to Shop-OS</dt><dd>none (sandbox only)</dd></dl></div></div></div>`;
 }
 function vLocked(k){
   const [name, what] = LOCK_INFO[k];
@@ -2015,16 +2127,40 @@ function wire(){
   const keepFocus = el => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
   const jq = $("jobQ");
   if (jq){ if (parse().params.has("q")) keepFocus(jq); jq.addEventListener("input", debounce(() => { const p = parse().params; jq.value ? p.set("q", jq.value) : p.delete("q"); history.replaceState(null, "", "#/jobs" + (p.toString() ? "?" + p : "")); render(); }, 250)); }
+  const rc = $("reorderCopy");
+  if (rc) rc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(rc.dataset.text) : Promise.reject()).then(() => { rc.textContent = "Copied"; }, () => {}); });
   const iq = $("invQ");
   if (iq){ if (parse().params.has("q")) keepFocus(iq); iq.addEventListener("input", debounce(() => { history.replaceState(null, "", "#/inventory" + (iq.value ? "?q=" + encodeURIComponent(iq.value) : "")); render(); }, 250)); }
   const dl = $("demoLoad");
   if (dl) dl.addEventListener("click", async () => { dl.disabled = true; dl.textContent = "Loading the class demo…"; try { await loadDemo(); } catch (e) { console.error(e); } render(); });
   const rb = $("resetBtn");
-  if (rb) rb.addEventListener("click", () => {
-    if (rb.dataset.armed !== "1"){ rb.dataset.armed = "1"; rb.textContent = "Click again to erase everything"; return; }
-    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-    S.sandbox = []; S.flow = {}; S.sessions = {}; S.saved = {}; S.base = {}; location.hash = "#/dashboard"; render();
+  if (rb) rb.addEventListener("click", async () => {
+    if (rb.dataset.armed !== "1"){ rb.dataset.armed = "1"; rb.textContent = "Click again to erase everything (this browser and the database)"; return; }
+    rb.disabled = true;
+    try { await cloudCall({ action: "clear" }); } catch (e) {}
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(WS_KEY); } catch (e) {}
+    S.sandbox = []; S.flow = {}; S.sessions = {}; S.saved = {}; S.base = {}; CLOUD.synced = {}; CLOUD.ws = wsCode(); location.hash = "#/dashboard"; render();
   });
+  const wr = $("wsReveal"), wc = $("wsCopy"), wu = $("wsUse");
+  if (wr) wr.addEventListener("click", () => { const i = $("wsShow"); i.type = i.type === "password" ? "text" : "password"; wr.textContent = i.type === "password" ? "Show" : "Hide"; });
+  if (wc) wc.addEventListener("click", () => { (navigator.clipboard ? navigator.clipboard.writeText(CLOUD.ws || "") : Promise.reject()).then(() => { $("wsMsg").textContent = "Copied. Paste it into Settings on your other device."; }, () => { $("wsShow").type = "text"; $("wsShow").select(); $("wsMsg").textContent = "Select and copy the code."; }); });
+  if (wu) wu.addEventListener("click", async () => {
+    const code = ($("wsJoin").value || "").trim();
+    if (!WS_RE.test(code)){ $("wsMsg").textContent = "That doesn't look like a workspace code."; return; }
+    if (code === CLOUD.ws){ $("wsMsg").textContent = "That's already this browser's code."; return; }
+    wu.disabled = true; $("wsMsg").textContent = "Loading that workspace…";
+    try {
+      const prev = CLOUD.ws; CLOUD.ws = code;
+      const d = await cloudCall({ action: "load" });
+      if (d.storage !== "database"){ CLOUD.ws = prev; $("wsMsg").textContent = "The database isn't connected, so workspaces can't be shared right now."; wu.disabled = false; return; }
+      localStorage.setItem(WS_KEY, code); localStorage.removeItem(STORE_KEY);
+      S.sandbox = []; S.flow = {}; S.saved = {}; S.base = {}; CLOUD.synced = {};
+      adoptRemote(d.jobs); CLOUD.status = "saved"; CLOUD.at = Date.now(); paintCloud();
+      $("wsMsg").textContent = `Opened ${(d.jobs || []).length} job${(d.jobs || []).length === 1 ? "" : "s"} from that workspace.`;
+      setTimeout(() => { location.hash = "#/jobs"; }, 800);
+    } catch (e) { $("wsMsg").textContent = e.message; wu.disabled = false; }
+  });
+  paintCloud();
   const nf = $("newForm");
   if (nf){
     wireNewForm(nf);
@@ -2104,7 +2240,7 @@ try { seen = localStorage.getItem("shopos-demo-intro") === "1"; localStorage.set
 loadStore();
 render();
 fetch("/api/shop").then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => ({ jobs: [], inventory: [], mechanics: [], settings: { laborRate: 110 } })).then(d => {
-  S.shop = d; reconcileFlows(); render();
+  S.shop = d; reconcileFlows(); render(); cloudLoad();
   for (const [tk, fl] of Object.entries(S.flow)) if (fl.sms && fl.sms.id && fl.sms.status === "pending" && fl.stage === "sent") pollSms(tk);
   if (!seen && (location.hash === "" || location.hash === "#/dashboard")) how.showModal();
 });
