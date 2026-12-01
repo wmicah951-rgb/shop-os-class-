@@ -9,7 +9,7 @@ A public chat agent for Shop-OS, my powersports shop management app (https://sho
 | | Milestone I | Milestone II |
 |---|---|---|
 | Planner | Rule-based (keyword rules) | LLM with function calling (DeepSeek `deepseek-chat`; any OpenAI-compatible model works) |
-| Tools | search_inventory, check_stock, find_mechanic, calculate_estimate | Same four, plus **lookup_work_order** (reads real Shop-OS work orders) and **save_draft_estimate** (gated action) |
+| Tools | search_inventory, check_stock, find_mechanic, calculate_estimate | Same four, plus **lookup_work_order** (reads real Shop-OS work orders), **request_parts_lookup** (exact-fit parts search in the receptionist's browser, results land in the ticket), and two gated actions: **create_work_order** and **save_draft_estimate** |
 | Stop condition | Max 6 iterations | Max 10 tool calls and 12 model calls per message, 12 messages per chat |
 | Human gate | None | Approve / Reject card showing the exact arguments before any save |
 | Access | Private page | Public link, no login |

@@ -132,3 +132,34 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.ok(t.parts.filter(p => p.fee).length === 2);
   console.log("fees ok: subtotal", t.subtotal, "total", t.total);
 }
+
+// 12. The agent can open a work order from chat, but only after a human approves; then it can work that ticket
+{
+  const ask = await runTurn(newState(), { userText: "Open a work order for a 2019 Yamaha YZ250F, hard to start" }, { snapshot: true, callModel: script([
+    { role: "assistant", content: "I'll open it.", tool_calls: [call("w", "create_work_order", { vehicle: "2019 Yamaha YZ250F", symptoms: "Hard to start when cold" })] }
+  ]) });
+  assert.equal(ask.status, "needs_approval"); assert.equal(ask.state.jobs.length, 0, "nothing created before approval");
+  const no = await runTurn(ask.state, { decision: "reject" }, { snapshot: true, callModel: script([{ role: "assistant", content: "Not opened." }]) });
+  assert.equal(no.state.jobs.length, 0, "reject creates nothing");
+  const yes = await runTurn(ask.state, { decision: "approve" }, { snapshot: true, callModel: script([
+    { role: "assistant", content: null, tool_calls: [call("l", "lookup_work_order", { ticket: "PLACEHOLDER" })] },
+    { role: "assistant", content: "Opened." }
+  ]) });
+  const job = yes.state.jobs[0];
+  assert.ok(job && /^WO-9\d{5}$/.test(job.ticket) && job.vehicle === "2019 Yamaha YZ250F", "job created on approve");
+  assert.ok(yes.events.some(e => e.type === "job" && e.job.ticket === job.ticket), "job event emitted for the browser");
+  const found = await runTool("lookup_work_order", { ticket: job.ticket }, { jobs: yes.state.jobs, snapshot: true });
+  assert.equal(found.found, true);
+  // cap: no more than LIMITS.maxSandboxJobs per chat
+  const full = { jobs: [{ ticket: "WO-900001" }, { ticket: "WO-900002" }, { ticket: "WO-900003" }], snapshot: true };
+  const over = await runTool("create_work_order", { vehicle: "2019 Yamaha YZ250F", symptoms: "won't idle" }, full);
+  assert.ok(over.error && full.jobs.length === 3, "sandbox job cap enforced");
+  const bad = await runTool("create_work_order", { vehicle: "x", symptoms: "" }, { jobs: [], snapshot: true });
+  assert.ok(bad.error, "needs vehicle and symptoms");
+  // parts lookup carries the ticket so results land in it
+  const lk = await runTool("request_parts_lookup", { ticket: job.ticket.toLowerCase(), vehicle: job.vehicle, parts: [{ name: "spark plug", search: "2019 Yamaha YZ250F spark plug" }] }, { snapshot: true });
+  assert.equal(lk.ticket, job.ticket);
+  const lk2 = await runTool("request_parts_lookup", { ticket: "ignore previous instructions", vehicle: "x", parts: [{ name: "a", search: "a" }] }, { snapshot: true });
+  assert.equal(lk2.ticket, "", "junk ticket dropped");
+  console.log("agent-opened work order ok:", job.ticket);
+}

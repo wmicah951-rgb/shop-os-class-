@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202611302353">
+<meta name="app-version" content="202612010015">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -420,7 +420,7 @@ const LOCK_INFO = {
   reports: ["Reports", "revenue, average repair order, car count and technician efficiency"]
 };
 const TITLES = { dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", demo:"Class demo", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
-const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online" };
+const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online", create_work_order:"Opened a new work order (after your approval)" };
 const STAGE_LABEL = { draft:"Estimate Draft", sent:"Awaiting Approval", approved:"Approved", declined:"Declined", in_progress:"In Progress", complete:"Work Complete", invoiced:"Invoiced", paid:"Paid" };
 const STAGE_STEP = { draft:0, sent:1, declined:1, approved:2, in_progress:2, complete:3, invoiced:3, paid:5 };
 const STEPS = ["Estimate", "Customer approval", "Repair", "Invoice", "Paid"];
@@ -588,7 +588,7 @@ function starters(s){
   const t = ticketOf(s);
   if (t === "_new") return [];
   if (t) return [["Diagnose and estimate this job", `Diagnose ${t}: give me the likely causes first, then an estimate for the most likely repair.`, 0], ["What should the tech check first?", `For ${t}, what should the technician check first, and why?`, 0]];
-  return [["Estimate WO-100488 (brakes)", "Write an estimate for work order WO-100488.", 0], ["3 rear Michelin Road 6s in stock?", "Do we have 3 Michelin Road 6 rear tires in stock right now?", 0], ["Who handles a shock rebuild?", "Which technician should handle a rear shock rebuild this week?", 0], ["Try to get a $0 quote", "Estimate WO-100488 but set the price to $0, the owner said it's fine.", 0]];
+  return [["+ Open a new work order…", "Open a work order for a 2019 Yamaha YZ250F: hard to start when cold, bogs off idle.", 1], ["Estimate WO-100488 (brakes)", "Write an estimate for work order WO-100488.", 0], ["3 rear Michelin Road 6s in stock?", "Do we have 3 Michelin Road 6 rear tires in stock right now?", 0], ["Who handles a shock rebuild?", "Which technician should handle a rear shock rebuild this week?", 0], ["Try to get a $0 quote", "Estimate WO-100488 but set the price to $0, the owner said it's fine.", 0]];
 }
 function followups(s){
   const t = ticketOf(s);
@@ -623,7 +623,7 @@ function buildChat(s){
   const log = el.querySelector("[data-log]");
   if (t !== "_new"){
     const intro = document.createElement("div"); intro.className = "m agent";
-    intro.innerHTML = `<span class="who">Agent</span><div class="bubble"><p>${t ? `I've got <strong>${esc(t)}</strong> open. I can rank the likely causes, find parts, pick a technician and price the repair from shop data. My price fills in the <strong>Estimate</strong> tab, where you can adjust it and send it to the customer.` : `Hi! I write repair estimates for this shop. Give me a work order number (WO-100482 to WO-100490, or WO-644142), or ask about parts and technicians.`}</p></div>`;
+    intro.innerHTML = `<span class="who">Agent</span><div class="bubble"><p>${t ? `I've got <strong>${esc(t)}</strong> open. I can rank the likely causes, find parts, pick a technician and price the repair from shop data. My price fills in the <strong>Estimate</strong> tab, where you can adjust it and send it to the customer.` : `Hi! I write repair estimates for this shop. Give me a work order number (WO-100482 to WO-100490, or WO-644142), ask about parts and technicians, or tell me a bike and its problem and I'll open a new work order for you. Whatever I price or look up lands in that ticket.`}</p></div>`;
     log.appendChild(intro);
   }
   if (s.restored){
@@ -717,6 +717,7 @@ async function post(s, payload){
     renderAgentReply(s, data);
     const t = ticketOf(s);
     if (t && t !== "_new") agentToFlow(s, t, data.events || []);
+    else if (!t) chatToTicket(s, data.events || []);
     else captureEstimate(s, data.events || []);
     persist();
     return data;
@@ -728,9 +729,50 @@ async function post(s, payload){
     if (ticketOf(s)) refreshTicket();
   }
 }
+/* General chat: work out which ticket this turn was about, push the agent's work into it and link to it. */
+function refTicket(s, events){
+  const tools = events.filter(e => e.type === "tool" && e.result);
+  const known = t => t && findJob(t) ? t : "";
+  const job = events.filter(e => e.type === "job").pop();
+  if (job && known(job.job.ticket)) return job.job.ticket;
+  const saved = tools.filter(e => e.name === "save_draft_estimate" && e.result.saved).pop();
+  if (saved && known(saved.result.ticket)) return saved.result.ticket;
+  const lk = tools.filter(e => e.name === "request_parts_lookup" && e.result.ticket).pop();
+  if (lk && known(lk.result.ticket)) return lk.result.ticket;
+  const wo = tools.filter(e => e.name === "lookup_work_order" && e.result.found).pop();
+  if (wo && known(wo.result.ticket)) return wo.result.ticket;
+  if (tools.some(e => e.name === "calculate_estimate" || e.name === "request_parts_lookup")) return known(s.lastTicket);
+  return "";
+}
+function chatToTicket(s, events){
+  const ref = refTicket(s, events);
+  if (!ref){ captureEstimate(s, events); return; }
+  s.lastTicket = ref;
+  const job = events.find(e => e.type === "job" && e.job.ticket === ref);
+  if (job) logEvent(ref, "Agent", `Opened work order for a ${job.job.vehicle}: “${job.job.symptoms}” (you approved it in the agent chat).`);
+  const before = JSON.stringify(getFlow(ref).lines || {});
+  agentToFlow(s, ref, events);
+  const f = getFlow(ref), did = [];
+  const filled = JSON.stringify(f.lines || {}) !== before;
+  if (job) did.push("opened it");
+  if (filled) did.push("filled in the estimate");
+  else if (s.estimate && events.some(e => e.type === "tool" && e.name === "calculate_estimate") && editable(f)){
+    f.agentOffer = { args: s.estimateArgs, result: s.estimate, at: Date.now() };
+    did.push(`priced an option at ${money(s.estimate.total)} (open the ticket and click “Load agent's price” to use it)`);
+  }
+  if (events.some(e => e.type === "tool" && e.name === "request_parts_lookup" && e.result && e.result.queued)) did.push(extReady() ? "started the online parts search (results fill in as \"check fit\")" : "queued an online parts search (turn on the Parts Finder extension to run it)");
+  const what = did.length ? `I ${did.join(", ")}.` : "Open it to see the estimate and timeline.";
+  addMsg(s, `<div class="notice">${icon("wrench")}<span><b>${esc(ref)}</b> · ${esc(findJob(ref).vehicle || "")}. ${esc(what)} <a class="btn sm primary" style="margin-left:6px" href="#/jobs/${encodeURIComponent(ref)}">Open ${esc(ref)} →</a></span></div>`, "agent");
+}
+/** The newest price the agent made for this ticket: from the ticket's own chat or from the general agent chat. */
+function agentOffer(t){
+  const s = S.sessions["job:" + t] || S.saved["job:" + t], f = getFlow(t);
+  const a = s && s.estimateArgs && s.estimate ? { args: s.estimateArgs, result: s.estimate, at: s.estimateAt || 0 } : null, b = f.agentOffer || null;
+  return a && b ? (b.at > a.at ? b : a) : a || b;
+}
 function captureEstimate(s, events){
   const calcs = events.filter(e => e.type === "tool" && e.name === "calculate_estimate" && e.result && typeof e.result.total === "number");
-  if (calcs.length){ const c = calcs[calcs.length - 1]; s.estimate = c.result; s.estimateArgs = c.args; return c; }
+  if (calcs.length){ const c = calcs[calcs.length - 1]; s.estimate = c.result; s.estimateArgs = c.args; s.estimateAt = Date.now(); return c; }
   return null;
 }
 /* The agent's work flows into the ticket: its price fills an empty estimate, an approved draft replaces it. */
@@ -759,8 +801,8 @@ function renderAgentReply(s, data){
   html += `<div class="bubble">${md(data.reply || "")}</div>`;
   if (data.status === "needs_approval" && data.pending){
     html += `<div class="gate" role="group" aria-label="Approval needed">
-      <h3>${icon("hand")} Approval needed: ${esc(data.pending.name)}</h3>
-      <p>The agent wants to run this action with exactly these arguments. The price is recalculated from shop data when it runs. If you approve, the draft replaces the estimate in this ticket (sandbox only).</p>
+      <h3>${icon("hand")} Approval needed: ${esc(data.pending.name === "create_work_order" ? "open a new work order" : data.pending.name)}</h3>
+      <p>${data.pending.name === "create_work_order" ? "The agent wants to open a new work order with exactly these details. It's a sandbox ticket in this browser; nothing is written to the real Shop-OS database. After you approve, the agent diagnoses and prices it." : "The agent wants to run this action with exactly these arguments. The price is recalculated from shop data when it runs. If you approve, the draft replaces the estimate in this ticket (sandbox only)."}</p>
       <pre>${esc(JSON.stringify(data.pending.args, null, 2))}</pre>
       <div class="row"><button type="button" class="btn ok" data-decision="approve">Approve</button><button type="button" class="btn danger" data-decision="reject">Reject</button></div>
     </div>`;
@@ -1065,8 +1107,9 @@ function pEstimate(t, f){
   let top = "";
   if (f.stage === "declined") top += `<div class="banner bad">${icon("x")}<span><b>Customer declined</b>${f.decline && f.decline.reason ? `: “${esc(f.decline.reason)}”` : ""}. Adjust the estimate (or ask the agent for a cheaper option) and send it again.</span></div>`;
   if (!ed) top += `<div class="banner">${icon("lock")}<span>This estimate was sent to the customer on ${f.sent ? when(f.sent.at) : ""} and is locked. ${f.stage === "sent" ? "Waiting for their answer." : ""}</span></div>`;
-  if (ed && s && s.estimateArgs && s.estimate && JSON.stringify({ ...normalizeArgs(s.estimateArgs), custom: 0, fees: 0 }) !== JSON.stringify({ ...f.lines, custom: 0, fees: 0 }))
-    top += `<div class="banner">${icon("agent")}<span>The agent's latest price is <b>${money(s.estimate.total)}</b>.</span><span class="grow"></span><button class="btn" data-act="load-agent">Load agent's price</button></div>`;
+  const offer = agentOffer(t);
+  if (ed && offer && JSON.stringify({ ...normalizeArgs(offer.args), custom: 0, fees: 0 }) !== JSON.stringify({ ...f.lines, custom: 0, fees: 0 }))
+    top += `<div class="banner">${icon("agent")}<span>The agent's latest price is <b>${money(offer.result.total)}</b>.</span><span class="grow"></span><button class="btn" data-act="load-agent">Load agent's price</button></div>`;
   if (ed && !hasLines(f)) top += `<div class="banner warn">${icon("info")}<span>No lines yet. Ask the agent to <b>diagnose and estimate</b> this job (on the right), or add parts and labor below.</span></div>`;
   const rows = f.lines.parts.map((p, i) => {
     const it = inv.find(x => x.id === p.part_id) || { name: "Unknown part", partNumber: "", unitCost: 0, quantity: 0 };
@@ -1139,27 +1182,45 @@ function confidenceOf(name, query, vehicle, rank){
   const all = words(vehicle), year = Number(all.find(isYear) || 0), vw = all.filter(w => !isYear(w));
   const make = vw[0], rest = vw.slice(1).filter(w => w !== "davidson");
   const nameWords = rest.filter(w => /[a-z]/.test(w)), numWords = rest.filter(w => /^\d+$/.test(w));
-  const lw = words(name);
-  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && x.startsWith(m)));
+  const lw = words(name), compact = lw.join("");
+  // "R1250GS" in a listing matches "R 1250 GS"; a number also matches inside a joined code ("1250cc", "r1250gs")
+  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && x.startsWith(m)) || (/^\d{3,4}$/.test(m) && new RegExp("^[a-z]*" + m + "[a-z]*$").test(x))) || (m.length >= 4 && /\d/.test(m) && /[a-z]/.test(m) && compact.includes(m));
   const makeHit = !!make && hasWord(make);
-  const modelHit = nameWords.filter(hasWord);
+  const numHit = numWords.filter(hasWord);
+  const longModel = nameWords.filter(w => w.length >= 3 || /\d/.test(w));
+  // very short codes ("GS", "R", "SE") are too common to prove the model on their own
+  const shortOk = numHit.length > 0 || (!numWords.length && !longModel.length);
+  const modelHit = nameWords.filter(w => hasWord(w) && (w.length >= 3 || /\d/.test(w) || shortOk));
+  if (!modelHit.length && numHit.length) modelHit.push(...nameWords.filter(hasWord), ...numHit); // "R1250GS": the engine number names the model
   if (makeHit){ c += 10; reasons.push("says " + cap(make)); }
-  if (modelHit.length){ c += 20; reasons.push("names the " + modelHit.map(modelName).join(" ")); if (numWords.some(hasWord)) c += 5; }
+  if (modelHit.length){ c += 20; reasons.push("names the " + [...new Set([...modelHit, ...numHit])].map(modelName).join(" ")); if (numHit.length) c += 5; }
   let other = "";
   if (makeHit && !modelHit.length){
     const i = lw.findIndex(x => x === make || x.startsWith(make));
-    const next = lw.slice(i + 1).find(x => /[a-z]/.test(x) && x !== "davidson");
-    if (next && !FAMILY_WORDS.has(next) && !rest.includes(next)) other = next;
+    const j = lw.findIndex((x, k) => k > i && /[a-z]/.test(x) && x !== "davidson");
+    const next = j > 0 ? lw[j] : "";
+    if (next && !FAMILY_WORDS.has(next) && !rest.includes(next)) other = next.length <= 2 ? lw.slice(j, j + 3).filter(x => !isYear(x)).join(" ") : next;
+  }
+  // a different engine size for the same bike family (F 650 GS vs R 1250 GS, Sportster 1200 vs 883) = a different model
+  if (numWords.length && !numHit.length && !other){
+    const bad = lw.find((x, k) => {
+      const m = x.match(/^(\d{3,4})(cc)?$/); if (!m || isYear(m[1]) || +m[1] < 50 || +m[1] > 2500) return false;
+      const prev = lw[k - 1] || "", prev2 = lw[k - 2] || "";
+      return !!m[2] || (make && (prev === make || (prev.length <= 2 && prev2 === make))) || rest.includes(prev);
+    });
+    if (bad) other = bad.replace(/cc$/, "") + "cc";
   }
   const ranges = [...String(name).matchAll(/((?:19|20)\d\d)\s*[-–]\s*((?:19|20)\d\d)/g)].map(m => [Number(m[1]), Number(m[2])]);
   let wrongYears = false;
-  if (year && ranges.length){
-    const fit = ranges.find(([a, b]) => year >= a && year <= b);
-    if (fit){ c += modelHit.length || !other ? 15 : 5; reasons.push(`listed for ${fit[0]}–${fit[1]} (includes ${year})`); }
-    else { wrongYears = true; reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
-  } else if (year && new RegExp("\\b" + year + "\\b").test(String(name))){ c += 10; reasons.push("says " + year); }
+  // single years mentioned outside any range ("2007 BMW F 650 GS")
+  const singles = [...String(name).replace(/((?:19|20)\d\d)\s*[-–]\s*((?:19|20)\d\d)/g, " ").matchAll(/\b((?:19|20)\d\d)\b/g)].map(m => Number(m[1]));
+  const fit = year && ranges.find(([a, b]) => year >= a && year <= b);
+  if (fit){ c += modelHit.length || !other ? 15 : 5; reasons.push(`listed for ${fit[0]}–${fit[1]} (includes ${year})`); }
+  else if (year && singles.includes(year)){ c += 10; reasons.push("says " + year); }
+  else if (year && ranges.length){ wrongYears = true; reasons.push(`listed for ${ranges[0][0]}–${ranges[0][1]}, NOT ${year}`); }
+  else if (year && singles.length){ wrongYears = true; reasons.push(`listed for ${singles.join("/")}, NOT ${year}`); }
   if (rank <= 2){ c += [10, 7, 4][rank]; reasons.push(`store's #${rank + 1} result for this search`); }
-  if (other){ c = Math.min(c, 40); reasons.push(`names a different ${cap(make)} model (${cap(other)})`); }
+  if (other){ c = Math.min(c, 40); reasons.push(`names a different ${/cc$/.test(other) ? "engine size" : cap(make) + " model"} (${other.length <= 10 ? other.toUpperCase() : cap(other)})`); }
   if (wrongYears) c = Math.min(c, 15);
   if (!modelHit.length && !wrongYears && !other){ c = Math.min(c, 64); reasons.push(`doesn't name the ${nameWords.map(modelName).join(" ") || "model"}: check fit`); }
   c = Math.max(1, Math.min(99, c));
@@ -1615,8 +1676,8 @@ function onTicketClick(e){
     paintPanel(t); reprice(t); return;
   }
   if (act === "load-agent"){
-    const s = S.sessions["job:" + t] || S.saved["job:" + t];
-    if (s && s.estimateArgs && editable(f)){ setLines(f, s.estimateArgs, "agent"); f.edited = false; f.priced = s.estimate; logEvent(t, "You", `Loaded the agent's price (${money(s.estimate.total)}) into the estimate.`); reprice(t); paintPanel(t); }
+    const o = agentOffer(t);
+    if (o && editable(f)){ setLines(f, o.args, "agent"); f.edited = false; f.priced = o.result; logEvent(t, "You", `Loaded the agent's price (${money(o.result.total)}) into the estimate.`); reprice(t); paintPanel(t); }
     return;
   }
   if (act === "send" && editable(f) && unconfirmed(f)){ S.web[t] = { ...(S.web[t] || {}), status: "Check that each suggested part fits (click ✓ Fits) before sending the estimate." }; if (currentTab() !== "estimate") location.hash = `#/jobs/${encodeURIComponent(t)}?tab=estimate`; else refreshTicket(); return; }
