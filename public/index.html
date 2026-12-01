@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612011500">
+<meta name="app-version" content="202612011530">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -615,7 +615,7 @@ const findJob = t => t === "_new" ? S.pendingJob : allJobs().find(j => j.ticket 
 
 function renderNav(active){
   const invCount = Object.values(S.flow).filter(f => f.stage === "invoiced").length;
-  $("nav").innerHTML = NAV.map(([k, label]) => `<a href="#/${k}"${k === active ? ' aria-current="page"' : ""}>${icon(k)}${label}${LOCK_INFO[k] ? `<span class="lock" title="Hidden in the public demo">${icon("lock", 12)}</span>` : ""}${k === "invoices" && invCount ? `<span class="count" title="Unpaid invoices">${invCount}</span>` : ""}</a>`).join("")
+  $("nav").innerHTML = NAV.map(([k, label]) => `<a href="#/${k}"${k === active ? ' aria-current="page"' : ""}>${icon(k)}${label}${LOCK_INFO[k] || LOCK_INFO_OLD[k] ? `<span class="lock" title="Customer &amp; business records (demo seed data)">${icon("lock", 12)}</span>` : ""}${k === "invoices" && invCount ? `<span class="count" title="Unpaid invoices">${invCount}</span>` : ""}</a>`).join("")
     + `<div class="sep"></div><a href="#/agent"${active === "agent" ? ' aria-current="page"' : ""}>${icon("agent")}AI Estimate Agent<span class="tag">NEW</span></a>`
     + `<a href="#/lab"${active === "lab" ? ' aria-current="page"' : ""}>${icon("lab")}Test Lab<span class="count">13</span></a>`
     + `<a href="#/demo"${active === "demo" ? ' aria-current="page"' : ""}>${icon("present")}Class demo<span class="tag">START</span></a>`;
