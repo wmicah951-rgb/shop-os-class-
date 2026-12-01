@@ -3,16 +3,29 @@
 // The browser holds only a signed, opaque state token. It cannot edit history or forge tool results.
 import { runTurn, openState, sealState, LIMITS } from "../lib/agent.js";
 
+// Cost cap per visitor (best effort, per server instance): every message is a paid model call.
+const PER_VISITOR = { messages: 40, windowMs: 10 * 60_000 };
+const seen = new Map();
+function overLimit(req) {
+  const ip = String((req.headers && (req.headers["x-forwarded-for"] || req.headers["x-real-ip"])) || "local").split(",")[0].trim();
+  const now = Date.now(), arr = (seen.get(ip) || []).filter(t => now - t < PER_VISITOR.windowMs);
+  arr.push(now); seen.set(ip, arr);
+  if (seen.size > 5000) for (const [k, v] of seen) if (!v.length || now - v[v.length - 1] > PER_VISITOR.windowMs) seen.delete(k);
+  return arr.length > PER_VISITOR.messages;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, limits: LIMITS, model: process.env.LLM_MODEL || "deepseek-chat", configured: !!process.env.LLM_API_KEY });
+    return res.status(200).json({ ok: true, limits: { ...LIMITS, perVisitorMessagesPer10Min: PER_VISITOR.messages }, model: process.env.LLM_MODEL || "deepseek-chat", configured: !!process.env.LLM_API_KEY });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
 
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body || {};
+
+  if (overLimit(req)) return res.status(429).json({ error: `You've sent a lot of messages in the last few minutes (limit ${PER_VISITOR.messages} per 10 minutes per visitor, to cap the demo's cost). Wait a few minutes and try again.` });
 
   let state;
   try { state = openState(body.state); }

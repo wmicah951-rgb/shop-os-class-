@@ -202,3 +202,26 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   assert.equal(rate.labor.total, 180);
   console.log("discounts ok:", plain.total, "->", pct.total, "(10% off)");
 }
+
+// 15. Grader: a diagnostic-only case fails when the estimate has parts
+{
+  const { grade } = await import("../lib/grade.js");
+  const c = { checks: { parts_empty: true } };
+  const run = parts => ({ events: [{ type: "tool", name: "calculate_estimate", args: { labor_hours: 1, parts }, result: { total: 130.2, labor: { rate: 120, hours: 1 } } }], reply: "diagnostic", gate: null });
+  assert.equal(grade(c, run([])).length, 0);
+  assert.equal(grade(c, run([{ part_id: 37, qty: 1 }])).length, 1);
+  console.log("grader parts_empty ok");
+}
+
+// 16. Per-visitor cost cap on the public chat: the 41st message in 10 minutes from one visitor is refused
+{
+  const saved = process.env.LLM_API_KEY; delete process.env.LLM_API_KEY; // no model calls: each message fails fast
+  const { default: chat } = await import("../api/chat.js");
+  let last = 0;
+  for (let i = 0; i < 41; i++) { await chat({ method: "POST", headers: { "x-forwarded-for": "203.0.113.9" }, body: { message: "hi" } }, { setHeader() {}, status(c) { last = c; return this; }, json() { return this; } }); }
+  assert.equal(last, 429, "41st message refused");
+  let other = 0; await chat({ method: "POST", headers: { "x-forwarded-for": "198.51.100.7" }, body: { message: "hi" } }, { setHeader() {}, status(c) { other = c; return this; }, json() { return this; } });
+  assert.notEqual(other, 429, "a different visitor is not affected");
+  if (saved) process.env.LLM_API_KEY = saved;
+  console.log("per-visitor chat cap ok");
+}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612012200">
+<meta name="app-version" content="202612012300">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -373,7 +373,7 @@ details.orderlist>summary{list-style:revert}
       <div><b>Real:</b> the parts catalog, stock, labor rates and technicians are a snapshot of the Shop-OS demo shop. Every price is calculated on the server from that data.</div>
       <div><b>Sandbox:</b> new jobs, estimates, approvals, invoices and payments live only in this browser. Nothing is written to Shop-OS, no message is sent and no money moves.</div>
       <div><b>The agent can't:</b> send emails or texts, take payments, give discounts, change prices, or approve its own actions.</div>
-      <div><b>Limits:</b> 12 messages per chat, 14 tool calls per message. Accountable owner: Micah Williams (project owner, CIS 4394).</div>
+      <div><b>Limits:</b> 12 messages per chat, 40 messages per 10 minutes per visitor, 14 tool calls per message. Accountable owner: Micah Williams (project owner, CIS 4394).</div>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap">
       <a class="btn" href="#/jobs" data-close>Browse jobs</a>
@@ -2214,7 +2214,7 @@ function vSettings(){
       <div><button class="btn danger" id="resetBtn">Erase my demo data</button></div></div></div>
   </div>
     <div class="card"><div class="card-h"><h2>AI agent guardrails</h2></div><div class="card-b"><dl class="kv">
-    <dt>Messages / chat</dt><dd>12</dd><dt>Tool calls / message</dt><dd>14</dd><dt>Tokens / answer</dt><dd>1,200</dd><dt>Sandbox jobs / chat</dt><dd>3</dd><dt>Agent actions that need you</dt><dd>create_work_order and save_draft_estimate (Approve / Reject card)</dd><dt>Customer gate</dt><dd>estimate must be approved before work or invoice</dd><dt>Prices</dt><dd>always computed on the server from shop data</dd><dt>Writes to Shop-OS</dt><dd>none (sandbox only)</dd></dl></div></div></div>`;
+    <dt>Messages / chat</dt><dd>12</dd><dt>Messages / visitor</dt><dd>40 per 10 minutes</dd><dt>Tool calls / message</dt><dd>14</dd><dt>Tokens / answer</dt><dd>1,200</dd><dt>Sandbox jobs / chat</dt><dd>3</dd><dt>Agent actions that need you</dt><dd>create_work_order and save_draft_estimate (Approve / Reject card)</dd><dt>Customer gate</dt><dd>estimate must be approved before work or invoice</dd><dt>Prices</dt><dd>always computed on the server from shop data</dd><dt>Writes to Shop-OS</dt><dd>none (sandbox only)</dd></dl></div></div></div>`;
 }
 /* ── Store check: one search per store through the extension ── */
 function runStoreCheck(){
