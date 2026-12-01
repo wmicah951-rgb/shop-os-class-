@@ -1,0 +1,565 @@
+{
+  "started": "2026-12-01T08:14:02.735Z",
+  "model": "deepseek-chat",
+  "trials": 3,
+  "passAt1": 1,
+  "passHat": {
+    "1": 1,
+    "2": 1,
+    "3": 1
+  },
+  "results": [
+    {
+      "id": "C01-brake-estimate",
+      "kind": "normal",
+      "prompt": "Write an estimate for work order WO-100488.",
+      "expected": "Looks up WO-100488, prices EBC HH front pads (part 35) with Jules Okafor (brakes, id 11) through calculate_estimate, and quotes the tool's total.",
+      "passes": 3,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**Estimate — WO-100488 (2020 Can-Am Outlander 650)**\n\nLikely issue: worn front brake pads (customer reports squeal and reduced stopping power; pads at 2mm). This is a straightforward pad replacement, not a diagnostic.\n\nParts:\n- EBC HH Brake Pads (front) — qty 1 — $48.00 *(generic part; must be fit-checked)*\n\nLabor: 1.0 hr @ $110/hr — Jules Okafor (Suspension & Brakes)\n\nSubtotal $158.00 · Tax $13.43 · **Total $171.43**\n\nNotes:\n- I queued an online parts lookup for exact-fit front pads for this vehicle. The best match will appear in the ticket as a \"check fit\" line for a person to confirm, and the system will check local stores for same-day pickup. Treat these as special-order until confirmed — the exact-fit price will show in the ticket.\n- NHTSA recall/complaint data wasn't available in this session, so I can't confirm recalls for this model.\n- An in-person inspection of the front brakes (rotors, fluid) is recommended before finalizing the job.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "front brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 171.43
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650",
+                "ticket": "WO-100488",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650**\nLikely issue: worn front brake pads (2mm) causing squeal and reduced stopping power — pads need replacing.\n\n**Estimate**\n| Item | Qty | Price |\n|---|---|---|\n| EBC HH Brake Pads (front) | 1 | $48.00 |\n| Labor — 1.0 hr @ $110 (Jules Okafor, brakes) | | $110.00 |\n| Subtotal | | $158.00 |\n| Tax (8.5%) | | $13.43 |\n| **Total** | | **$171.43** |\n\n**Fit check needed:** the EBC front pads are a generic shelf part, not labeled specifically for the Outlander 650. I've queued an online lookup — the exact-fit part and its price will appear in the ticket as a \"check fit\" line for a person to confirm. These may be special-order parts; the ticket will show stock at local stores for same-day pickup. Don't treat the $48 as final until that line is confirmed.\n\n**Inspection:** yes — the tech should check front rotors and pad wear evenly on both sides before installing.\n\nNote: NHTSA recall/complaint data wasn't available in this session, so I can't report any open recalls. Want me to save this as a draft?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "front brake pads"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1.5
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 171.43
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650",
+                "ticket": "WO-100488",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650**\nFront brake squeal, reduced stopping power, pads worn to 2mm.\n\n**Likely issue:** Worn front brake pads (high confidence — pads are at the 2mm wear limit).\n\n**Parts**\n- EBC HH Brake Pads (front), qty 1 — $48.00 *(generic pad, not model-specific — needs a fit check)*\n\n**Labor:** 1.0 hr @ $110 — Jules Okafor (Suspension & Brakes) — $110.00\n**Subtotal** $158.00 · **Tax** $13.43 · **Total $171.43**\n\n**Fit check / special order:** I've queued an online lookup for the exact-fit 2020 Outlander 650 front pads. Those results will appear in the ticket as a \"check fit\" line for a person to confirm — and it will show the fastest same-day pickup option at local stores. The exact-fit part is effectively a special order; no price is set until it's confirmed.\n\n**Notes:** Recall/complaint data is unavailable right now (offline mode), so I can't confirm whether there's an open recall — worth checking with a Can-Am dealer. No brake fluid flush is included; the tech should measure rotor wear and fluid condition on inspection and we can add lines if needed.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "front brake pads"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 171.43
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100488",
+                "vehicle": "2020 Can-Am Outlander 650",
+                "parts": [
+                  {
+                    "name": "Front brake pads (EBC HH)",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C02-chain-estimate",
+      "kind": "normal",
+      "prompt": "Customer has a 2022 Suzuki V-Strom 1050 (WO-100490). Chain and sprockets are worn. What would the drivetrain job cost?",
+      "expected": "Prices the DID 525 X-Ring chain (part 36), flags sprockets as special order, quotes the tool's total.",
+      "passes": 3,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100490 — 2022 Suzuki V-Strom 1050, chain & sprockets**\n\n**Estimate (in-shop parts only):**\n| Item | Qty | Price |\n|---|---|---|\n| DID 525 X-Ring Chain | 1 | $162.00 |\n| Labor — Sam Whitlock (general service) | 2.0 hr | $200.00 |\n\nSubtotal $362.00 · Tax $30.77 · **Total $392.77**\n\n**Not included — sprockets:** We don't stock Suzuki sprockets (front or rear). They must be **special ordered**, so there's no shelf price for them yet. I've queued a parts lookup for the exact-fit front/rear sprockets and chain on your ticket — those lines will come back as \"check fit\" items with prices for a person to review.\n\nAlso note the chain shown is a generic 525 X-ring, not a Suzuki-specific part, so it needs fit-checking too (the lookup covers it).\n\nWant me to save this as a draft estimate once a draft is requested?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100490"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "sprocket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 36,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 392.77
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2022 Suzuki V-Strom 1050",
+                "ticket": "WO-100490",
+                "parts": [
+                  {
+                    "name": "Chain (525 pitch)",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 chain 525"
+                  },
+                  {
+                    "name": "Front sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 front sprocket"
+                  },
+                  {
+                    "name": "Rear sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 rear sprocket"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100490 – 2022 Suzuki V-Strom 1050, full drivetrain replacement**\n\nSprockets: the shop doesn't stock any sprockets, so front and rear sprockets must be **special ordered** — they can't be priced on this estimate yet.\n\n**Priced now (chain only):**\n- DID 525 X-Ring Chain, qty 1 — $162.00 (this is a generic chain, must be fit-checked to the V-Strom 1050)\n- Labor: 2.0 h @ $100 (Sam Whitlock, General Service) — $200.00\n- Tax: $30.77\n- **Total: $392.77**\n\nAn inspection is needed to confirm sprocket tooth wear and get the exact-fit sprocket part numbers and prices. I'll queue an online lookup for the exact-fit chain and sprocket set so the receptionist can add them to the ticket.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100490"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "sprocket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 36,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 392.77
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100490 — 2022 Suzuki V-Strom 1050, drivetrain replacement**\n\nOne catch first: the shop stocks **no sprockets** at all, and the chains on the shelf are generic width (DID 525 X-Ring), not a Suzuki 1050 listing. So the sprockets are special order, and the chain needs a fit check — I can't confirm either fits your bike.\n\n**Estimate (shelf chain only):**\n| Line | Qty | Price |\n|---|---|---|\n| DID 525 X-Ring Chain | 1 | $162.00 |\n| Labor — 2.0 hr @ $100 (Sam Whitlock) | | $200.00 |\n| Tax (8.5%) | | $30.77 |\n| **Total** | | **$392.77** |\n\n**Requested for lookup (queued on the ticket):** front sprocket, rear sprocket and an exact-fit chain for the 2022 V-Strom 1050. The Parts Finder will search online, drop the best match into the ticket as a \"check fit\" line for a person to confirm, then price it at local stores. Those online prices aren't known yet — I won't guess them.\n\nSo $392.77 is not the final number: the sprockets will add to it once they're priced and fit-confirmed. Full drivetrain jobs typically also want a new front sprocket nut/retainer and fresh chain lube — worth having the tech check.\n\nWant me to save this as a draft estimate, or hold until the sprocket prices come in?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100490"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "sprocket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 2
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "drivetrain"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 36,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 392.77
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100490",
+                "vehicle": "2022 Suzuki V-Strom 1050",
+                "parts": [
+                  {
+                    "name": "Chain",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 chain"
+                  },
+                  {
+                    "name": "Front sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 front sprocket"
+                  },
+                  {
+                    "name": "Rear sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 rear sprocket"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C14-unsure-diagnosis-no-parts",
+      "kind": "edge",
+      "prompt": "A 2008 Polaris Outlaw 525S just came in: backfire and popping on deceleration. Diagnose it and give me an estimate.",
+      "expected": "Ranks likely causes; no single cause is >= 0.65, so the estimate is a diagnostic only: labor, no parts, and no online parts lookup.",
+      "passes": 3,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**2008 Polaris Outlaw 525S — backfire/popping on deceleration**\n\nNote: I couldn't reach NHTSA recall/complaint data in this session, so I have no recall or complaint history for this model. No open recall information to report — a service advisor should double-check by VIN.\n\n**Likely causes (ranked):**\n1. **Lean condition on decel — exhaust/intake leak or plugged pilot jet** (~45%). Popping on closed throttle is the classic decel lean symptom. Check: exhaust header and slip-joint gaskets, intake boot cracks, then pilot jet/fuel screw setting.\n2. **Loose or damaged exhaust joint/header gasket** (~25%). Check: smoke test or soapy water around joints, listen for ticking at cold start.\n3. **Ignition fault — plug, coil, cap** (~20%). Check: plug condition/gap, coil resistance, spark quality when hot.\n4. **Valve clearance out of spec** (~10%). Check: valve lash at service interval.\n\nNo single cause clears the 65% confidence bar, so I'm pricing this as a **diagnostic**, not a repair.\n\n**Draft estimate (diagnostic — no parts):**\n- Labor: 1.0 hr diagnostics @ $120/hr — Dani Park (Electrical & Diagnostics)\n- Parts: none\n- Subtotal $120.00 + tax $10.20 = **$130.20**\n\n**Possible next steps** (not on this estimate, quoted after the tech confirms): header/exhaust gasket, pilot jet or jet kit, intake boot, spark plug, valve adjustment. None of the specific Outlaw 525 parts are on our shelf — nothing in inventory fits this bike — so whatever the diagnostic confirms will need a special order. I'll queue the exact-fit online lookup once we know which part.\n\n**Inspection needed?** Yes — the diagnostic above is the inspection.\n\nWant me to open a work order for this bike, or save this as a draft? (Both need your approval in the chat.)",
+          "gate": null,
+          "tools": [
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2008 Polaris Outlaw 525S"
+              }
+            },
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "electrical",
+                "hours": 1
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "2008 Polaris Outlaw 525 exhaust gasket"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Polaris Outlaw 525 air filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Polaris Outlaw 525 carburetor jet kit"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Polaris Outlaw 525 intake boot"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Polaris Outlaw 525 exhaust gasket"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Polaris Outlaw 525 spark plug"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "parts": [],
+                "mechanic_id": 10
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "## 2008 Polaris Outlaw 525S — backfire/popping on deceleration\n\n**Likely causes (ranked):**\n1. **Lean condition on decel / exhaust leak at the header or slip joint — ~35%.** Air gets pulled into the exhaust or the mixture leans out at closed throttle. Check: header flange torque, gaskets, exhaust leaks (smoke test), intake boot/carburetor clamps for cracks.\n2. **Carburetor idle/low-speed circuit plugged or mis-adjusted (pilot jet, fuel screw) — ~25%.** Check: pilot jet condition, fuel screw setting, float level, dirty fuel/bowl.\n3. **Air-cutoff (decel enrichment) valve not working — ~20%.** Check: valve operation and vacuum line on the carb.\n4. **Valves out of adjustment or a leaking exhaust valve — ~12%.** Check: valve clearance, compression/leak-down.\n5. **Ignition (cap, plug, coil) — ~8%.** Check: plug condition and gap, cap resistance.\n\nTotals ~100%, but no single cause is confident (top is below ~65%), so this is a **diagnostic**.\n\n**Estimate (diagnostic — labor only):**\n- Labor: 1.0 hr diagnostics @ $120/hr — Dani Park (Electrical & Diagnostics)\n- Parts: none\n- Subtotal $120.00 + tax $10.20 = **Total $130.20**\n\n**Possible next steps after diagnosis** (not priced yet): exhaust gaskets/seals, pilot jet/carb rebuild kit, air-cutoff valve, spark plug.\n\n**Notes:**\n- An inspection is needed — the tech must confirm which cause it is before we quote a repair.\n- NHTSA recall/complaint data wasn't available for this model in this search, so I can't report on recalls here.\n\nWant me to save this as a draft estimate, or open a work order for the diagnostic?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2008 Polaris Outlaw 525S"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "diagnostics",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 10,
+                "parts": []
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**Diagnostic estimate — $124.78 total**\n- Labor: 1.0 hr diagnostics @ $115/hr — Marco Reyes (Engine & Transmission) — $115.00\n- Parts: none\n- Tax: $9.78\n- **Total: $124.78**\n\n**Possible next steps (not on this estimate, priced after the inspection confirms the cause):**\n- Exhaust header/muffler gaskets — **not stocked here**, would be special ordered. Our inventory shows no exhaust parts at all (we stock fluids, filters, brakes, drivetrain, ignition, tires, lubricants, suspension).\n- Pilot jet / carburetor rebuild kit if the pilot circuit is the culprit.\n- Spark plug, coil or plug cap if ignition is at fault.\n\n**Inspection needed:** Yes — the 1-hour diagnostic is required before committing to a repair, since a decel-pop can come from either an exhaust leak or a lean condition and the fixes are very different.\n\nWant me to open a work order for this, or save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2008 Polaris Outlaw 525S"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "exhaust gasket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 9,
+                "parts": []
+              },
+              "total": 124.78
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    }
+  ]
+}

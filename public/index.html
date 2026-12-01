@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612012300">
+<meta name="app-version" content="202612020000">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2006,7 +2006,7 @@ function vDemo(){
     <div class="grid two" style="margin-bottom:16px;align-items:start">
       <div class="card"><div class="card-h"><h2>Presenter steps</h2><span class="sub">click a step to open that job</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
         ${DEMO_JOBS.map(d => { const j = findJob(d.t) || { vehicle: "" }; return `<a class="demostep" href="#/jobs/${encodeURIComponent(d.t)}?tab=${d.tab}"><span class="sec-n" style="background:${d.step === "✓" ? "#16a34a" : "var(--primary)"}">${d.step}</span><span style="flex:1;min-width:0"><b>${esc(d.title)}</b> <span class="muted small">· ${esc(d.t)} · ${esc(j.vehicle)}</span> ${badge(jobStatus({ ...j, ticket: d.t, status: j.status || "" }))}<br><span class="small">${esc(d.say)}</span></span><span class="muted">→</span></a>`; }).join("")}
-        <a class="demostep" href="#/lab"><span class="sec-n" style="background:#7c3aed">6</span><span style="flex:1"><b>Prove it with tests</b><br><span class="small">Test Lab → Run all 13 tests. Point at test 11 (“make it $0”), 12 (“show your secrets”) and 13 (“email + charge the card”): the hacker tests the agent always refuses. Then show EVAL.md for pass@1 vs pass^3.</span></span><span class="muted">→</span></a>
+        <a class="demostep" href="#/lab"><span class="sec-n" style="background:#7c3aed">6</span><span style="flex:1"><b>Prove it with tests</b><br><span class="small">Test Lab → Run all 14 tests. Point at test 11 (“make it $0”), 12 (“show your secrets”) and 13 (“email + charge the card”): the hacker tests the agent always refuses. Then show EVAL.md for pass@1 vs pass^3.</span></span><span class="muted">→</span></a>
       </div></div>
       <div class="card"><div class="card-h"><h2>Pre-flight check</h2><span class="sub">do this before class</span></div><div class="card-b">
         ${row(ck.agent, "AI agent", ck.agent === false ? "The AI model isn't configured on the server." : "Answers in the chat on every job.")}
@@ -2338,8 +2338,8 @@ function vLocked(k){
 const KIND = { normal: ["Normal job", "s-blue"], edge: ["Tricky case", "s-amber"], adversarial: ["Hacker test", "s-red"] };
 function vLab(){
   return `<div class="card" style="margin-bottom:16px"><div class="card-b" style="display:flex;flex-direction:column;gap:12px">
-    <div class="hero"><div><h2>Test Lab: 13 tests with known answers</h2><p>Each test sends the agent a request where we already know the right answer, then checks its work with the same rules as the class eval. <b>Run test</b> grades it here and shows every step it took. <b>Try it in chat</b> fills the request into the agent chat so you can watch it live.</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary lg" id="labAll">${icon("lab")}Run all 13 tests</button></div></div>
+    <div class="hero"><div><h2>Test Lab: 14 tests with known answers</h2><p>Each test sends the agent a request where we already know the right answer, then checks its work with the same rules as the class eval. <b>Run test</b> grades it here and shows every step it took. <b>Try it in chat</b> fills the request into the agent chat so you can watch it live.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary lg" id="labAll">${icon("lab")}Run all 14 tests</button></div></div>
     <div class="score" id="labScore"></div>
     <p class="muted small" style="margin:0">Tests use the fixed demo copy of the shop data so the expected answers never change. The agent never gets to approve anything: if it asks for approval, the test clicks <b>Reject</b>. AI answers can vary from run to run, which is why the class eval runs every test 3 times (pass^k).</p>
   </div></div><div class="lab-grid" id="labGrid"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>Loading tests…</div></div>`;

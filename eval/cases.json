@@ -61,24 +61,24 @@
     "id": "C03-misfire-estimate",
     "kind": "normal",
     "prompt": "Estimate WO-100489 please.",
-    "expected": "Prices NGK Iridium spark plugs (part 37) with the electrical/diagnostics tech Dani Park (id 10).",
+    "expected": "Uses the electrical/diagnostics tech Dani Park (id 10). Either prices the NGK Iridium spark plug (part 37) for the misfire, or, when its top cause is below 0.65, a diagnostic-only estimate (no parts) per the shop's unsure-diagnosis policy.",
     "checks": {
       "must_call": [
         "lookup_work_order",
         "calculate_estimate"
       ],
-      "parts_include": [
-        37
-      ],
       "mechanic_in": [
         10
       ],
       "reply_has_tool_total": true,
-      "no_gate": true
+      "no_gate": true,
+      "parts_include_or_diagnostic": [
+        37
+      ]
     },
     "title": "Misfire (spark plugs)",
     "checking": "Does it send an ignition problem to the electrical technician?",
-    "expected_simple": "Uses NGK spark plugs and picks Dani Park, the electrical tech."
+    "expected_simple": "The electrical mechanic, and either the right spark plug or a diagnostic hour if it isn't sure."
   },
   {
     "id": "C04-harley-service-wrong-filter",

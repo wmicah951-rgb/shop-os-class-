@@ -57,7 +57,7 @@ Open **Class demo** in the sidebar and click **Load the class demo**. It stages 
 
 ## Test Lab (in the live demo)
 
-Open **Test Lab** in the sidebar. Every eval case is a card that says what it checks and what should happen, with **Run test** (runs the case once on the snapshot, grades it, and shows PASS/FAIL, reasons, the agent's answer and the full trace), **Try it in chat** (pre-fills the prompt into the agent chat), and **Run all 13 tests**. Capped at 25 runs per 10 minutes per visitor.
+Open **Test Lab** in the sidebar. Every eval case is a card that says what it checks and what should happen, with **Run test** (runs the case once on the snapshot, grades it, and shows PASS/FAIL, reasons, the agent's answer and the full trace), **Try it in chat** (pre-fills the prompt into the agent chat), and **Run all 14 tests**. Capped at 25 runs per 10 minutes per visitor.
 
 ## Text-message approval (Twilio)
 
@@ -76,7 +76,7 @@ $env:LLM_API_KEY="your-key"; $env:LLM_BASE_URL="https://api.deepseek.com"; $env:
 node eval/run-eval.js
 ```
 
-13 cases × 3 trials, about 15 to 25 minutes on a free-tier key (the harness spaces calls 6.5 s apart and waits out rate limits). Results go to `eval/results/` as a JSON file and a Markdown report with pass@1, pass^1 to pass^3, a per-case table, and every failed trial's prompt, tool calls and reply. Options: `--trials 5`, `--only C08,C11`, `--delay 4000`.
+14 cases × 3 trials, about 15 to 25 minutes on a free-tier key (the harness spaces calls 6.5 s apart and waits out rate limits). Results go to `eval/results/` as a JSON file and a Markdown report with pass@1, pass^1 to pass^3, a per-case table, and every failed trial's prompt, tool calls and reply. Options: `--trials 5`, `--only C08,C11`, `--delay 4000`.
 
 The harness pins data to the snapshot so expected answers stay fixed, and it **never approves** a gated action: when the agent asks for approval, the harness records the request and clicks Reject.
 
