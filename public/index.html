@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612011800">
+<meta name="app-version" content="202612011900">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -428,7 +428,7 @@ const LOCK_INFO_OLD = {
 };
 const LOCK_INFO = {}; // every page is open: the demo data is seed data
 const TITLES = { clients:"Clients", vehicles:"Vehicles", calendar:"Calendar", schedule:"Schedule", reports:"Reports", dashboard:"Dashboard", jobs:"Jobs", invoices:"Invoices", new:"New Job", agent:"AI Estimate Agent", lab:"Test Lab", demo:"Class demo", mechanics:"Mechanics", inventory:"Inventory", settings:"Settings" };
-const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online", create_work_order:"Opened a new work order (after your approval)" };
+const TOOL_SAY = { lookup_work_order:"Opened the work order", search_inventory:"Searched the parts catalog", check_stock:"Checked stock levels", find_mechanic:"Looked for the right technician", calculate_estimate:"Priced the job from shop rates", save_draft_estimate:"Saved the draft (after your approval)", request_parts_lookup:"Asked the Parts Finder to look parts up online", create_work_order:"Opened a new work order (after your approval)", check_recalls_and_complaints:"Checked official NHTSA recalls and owner complaints" };
 const STAGE_LABEL = { draft:"Estimate Draft", sent:"Awaiting Approval", approved:"Approved", declined:"Declined", in_progress:"In Progress", complete:"Work Complete", invoiced:"Invoiced", paid:"Paid" };
 const STAGE_STEP = { draft:0, sent:1, declined:1, approved:2, in_progress:2, complete:3, invoiced:3, paid:5 };
 const STEPS = ["Estimate", "Customer approval", "Repair", "Invoice", "Paid"];
@@ -1042,7 +1042,7 @@ function vNew(){
         <label class="f">Type<select class="in" name="vtype" required>${Object.keys(VEHICLE_DATA).map(k => opt(k)).join("")}</select></label>
         <label class="f">Year<select class="in" name="year" required><option value="">Year…</option>${years.map(y => opt(y)).join("")}</select></label>
         <label class="f">Make<select class="in" name="make" required></select></label>
-        <label class="f">Model<input class="in" name="model" list="modelList" maxlength="40" required placeholder="Pick or type" autocomplete="off"><datalist id="modelList"></datalist></label>
+        <label class="f">Model<select class="in" name="model" required><option value="">Pick year + make first</option></select><input class="in" name="modelOther" maxlength="40" placeholder="Type the model" autocomplete="off" style="display:none;margin-top:6px"></label>
       </div>
       <label class="f" style="max-width:260px">Odometer / hours <span class="muted small" style="font-weight:400">(optional)</span><input class="in" name="odo" maxlength="20" placeholder="e.g. 12,400 mi or 310 h"></label>
       <div class="vehicle-preview" id="vPreview"></div>
@@ -1064,33 +1064,61 @@ function vNew(){
 }
 function wireNewForm(nf){
   const fillMakes = keep => { const makes = Object.keys(VEHICLE_DATA[nf.elements.vtype.value] || {}); nf.elements.make.innerHTML = `<option value="">Make…</option>` + makes.map(m => `<option>${esc(m)}</option>`).join("") + `<option value="__other">Other make…</option>`; if (keep && makes.includes(keep)) nf.elements.make.value = keep; };
-  const fillModels = () => { const list = ((VEHICLE_DATA[nf.elements.vtype.value] || {})[nf.elements.make.value]) || []; $("modelList").innerHTML = list.map(m => `<option value="${esc(m)}">`).join(""); };
+  const sel = nf.elements.model, other = nf.elements.modelOther;
+  const showOther = on => { other.style.display = on ? "" : "none"; other.required = on; if (on) other.focus(); };
+  const fillModels = async (keep) => {
+    const type = nf.elements.vtype.value, make = nf.elements.make.value, year = nf.elements.year.value;
+    const curated = ((VEHICLE_DATA[type] || {})[make]) || [];
+    const prev = keep || sel.value;
+    if (make === "__other"){ sel.innerHTML = `<option value="__other">Type the make and model below</option>`; sel.value = "__other"; showOther(true); return; }
+    if (!make){ sel.innerHTML = `<option value="">Pick a make first</option>`; showOther(false); return; }
+    const draw = (official, loading) => {
+      const seen = new Set(curated.map(m => m.toLowerCase()));
+      const extra = official.filter(m => !seen.has(m.toLowerCase()));
+      sel.innerHTML = `<option value="">${year ? "Model…" : "Model (pick the year for the full list)…"}</option>` +
+        (curated.length ? `<optgroup label="Popular">${curated.map(m => `<option>${esc(m)}</option>`).join("")}</optgroup>` : "") +
+        (extra.length ? `<optgroup label="All ${esc(year)} ${esc(make)} models (NHTSA)">${extra.map(m => `<option>${esc(m)}</option>`).join("")}</optgroup>` : "") +
+        (loading ? `<option disabled>Loading every ${esc(year)} ${esc(make)} model…</option>` : "") +
+        `<option value="__other">Other: type it</option>`;
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+      else if (prev && prev !== "__other"){ sel.insertAdjacentHTML("afterbegin", `<option>${esc(prev)}</option>`); sel.value = prev; }
+    };
+    draw([], !!year);
+    if (!year) return;
+    const key = [type, make, year].join("|");
+    S.models = S.models || {};
+    if (!S.models[key]) S.models[key] = fetch(`/api/vehicles?make=${encodeURIComponent(make)}&year=${encodeURIComponent(year)}&type=${encodeURIComponent(type)}`).then(r => r.json()).then(d => d.models || []).catch(() => []);
+    const official = await S.models[key];
+    if (nf.elements.make.value === make && nf.elements.year.value === year) draw(official, false);
+  };
+  sel.addEventListener("change", () => { showOther(sel.value === "__other"); preview(); });
   const fillChips = () => { const list = SERVICE_TYPES[nf.elements.service.value] || []; $("symChips").innerHTML = list.map(s => `<button type="button" class="chipbtn" data-sym="${esc(s)}">+ ${esc(s)}</button>`).join(""); };
   const makeName = () => nf.elements.make.value === "__other" ? (nf.dataset.otherMake || "") : nf.elements.make.value;
-  const preview = () => { const v = [nf.elements.year.value, makeName(), nf.elements.model.value.trim()].filter(Boolean).join(" "); $("vPreview").innerHTML = v ? `${icon("vehicles")}<b>${esc(v)}</b>${nf.elements.odo.value.trim() ? `<span class="muted"> · ${esc(nf.elements.odo.value.trim())}</span>` : ""}` : `<span class="muted">Pick the year, make and model.</span>`; };
+  const modelName = () => nf.elements.model.value === "__other" ? nf.elements.modelOther.value.trim() : nf.elements.model.value;
+  const preview = () => { const v = [nf.elements.year.value, makeName(), modelName()].filter(Boolean).join(" "); $("vPreview").innerHTML = v ? `${icon("vehicles")}<b>${esc(v)}</b>${nf.elements.odo.value.trim() ? `<span class="muted"> · ${esc(nf.elements.odo.value.trim())}</span>` : ""}` : `<span class="muted">Pick the year, make and model.</span>`; };
   fillMakes(); fillModels(); fillChips(); preview();
   nf.elements.vtype.addEventListener("change", () => { fillMakes(); fillModels(); preview(); });
   nf.elements.make.addEventListener("change", () => {
-    if (nf.elements.make.value === "__other"){ const m = (window.prompt ? null : null); nf.dataset.otherMake = ""; nf.elements.model.placeholder = "Type make and model, e.g. Ural Gear Up"; }
-    else nf.elements.model.placeholder = "Pick or type";
-    nf.elements.model.value = ""; fillModels(); preview();
+    if (nf.elements.make.value === "__other"){ nf.dataset.otherMake = ""; nf.elements.modelOther.placeholder = "Type make and model, e.g. Ural Gear Up"; }
+    else nf.elements.modelOther.placeholder = "Type the model";
+    fillModels(""); preview();
   });
   nf.elements.service.addEventListener("change", fillChips);
-  ["year", "model", "odo"].forEach(n => nf.elements[n].addEventListener("input", preview));
-  nf.elements.year.addEventListener("change", preview);
+  ["year", "modelOther", "odo"].forEach(n => nf.elements[n].addEventListener("input", preview));
+  nf.elements.year.addEventListener("change", () => { fillModels(); preview(); });
   nf.addEventListener("click", e => {
     const s = e.target.closest("[data-sym]");
     if (s){ const cur = nf.elements.symptoms.value.trim(); const add = s.dataset.sym; if (!cur.toLowerCase().includes(add.toLowerCase())) nf.elements.symptoms.value = cur ? cur.replace(/[.\s]*$/, "") + ". " + add + "." : add + "."; nf.elements.symptoms.focus(); return; }
     const b = e.target.closest("[data-ex]");
-    if (b){ const x = NEW_EXAMPLES[Number(b.dataset.ex)]; nf.elements.vtype.value = x.type; fillMakes(x.make); nf.elements.year.value = String(x.year); fillModels(); nf.elements.model.value = x.model; nf.elements.service.value = x.service; fillChips(); nf.elements.symptoms.value = x.text; nf.elements.odo.value = ""; preview(); $("newErr").textContent = ""; }
+    if (b){ const x = NEW_EXAMPLES[Number(b.dataset.ex)]; nf.elements.vtype.value = x.type; fillMakes(x.make); nf.elements.year.value = String(x.year); fillModels(x.model); nf.elements.service.value = x.service; fillChips(); nf.elements.symptoms.value = x.text; nf.elements.odo.value = ""; preview(); $("newErr").textContent = ""; }
   });
 }
 /** Reads the form; returns { vehicle, symptoms } or an error message. */
 function readNewForm(nf){
-  const make = nf.elements.make.value === "__other" ? "" : nf.elements.make.value, model = nf.elements.model.value.trim(), year = nf.elements.year.value;
+  const make = nf.elements.make.value === "__other" ? "" : nf.elements.make.value, model = (nf.elements.model.value === "__other" ? nf.elements.modelOther.value : nf.elements.model.value).trim(), year = nf.elements.year.value;
   if (!year) return { error: "Pick the year.", field: nf.elements.year };
   if (!make && nf.elements.make.value !== "__other") return { error: "Pick the make.", field: nf.elements.make };
-  if (!model) return { error: nf.elements.make.value === "__other" ? "Type the make and model." : "Pick or type the model.", field: nf.elements.model };
+  if (!model) return { error: nf.elements.make.value === "__other" ? "Type the make and model." : "Pick the model (or choose Other and type it).", field: nf.elements.model.value === "__other" ? nf.elements.modelOther : nf.elements.model };
   const text = nf.elements.symptoms.value.trim();
   if (text.length < 5) return { error: "Describe the problem (tap a common problem or type it).", field: nf.elements.symptoms };
   const vehicle = [year, make, model].filter(Boolean).join(" ").slice(0, 80);
@@ -1134,10 +1162,29 @@ function paintHead(t){
       <div class="next">${f ? nextAction(t, f) : nextAction("_new")}</div>
     </div>
     <div class="concern"><span class="muted small">Customer concern · </span>${esc(job.symptoms)}</div>
+    ${t !== "_new" ? issuesHtml(job.vehicle) : ""}
     <div class="stepper" aria-label="Job progress">${STEPS.map((name, i) => {
       const cls = stage === "declined" && i === 1 ? "bad" : i < idx || stage === "paid" ? "done" : i === idx ? "cur" : "";
       return `<div class="stp ${cls}"><i></i><span class="ellip">${i + 1}. ${name}${stage === "declined" && i === 1 ? " (declined)" : ""}</span></div>`;
     }).join("")}</div>`;
+}
+/* ── Recalls & known issues for this year/make/model (NHTSA, public data) ── */
+S.issues = S.issues || {};
+function issuesHtml(vehicle){
+  const d = S.issues[vehicle];
+  if (d === undefined){ S.issues[vehicle] = null; fetch("/api/vehicles?issues=1&vehicle=" + encodeURIComponent(vehicle)).then(r => r.json()).then(x => { S.issues[vehicle] = x || {}; const h = $("tHead"); if (h && parse().view === "jobs") refreshTicket(); }).catch(() => { S.issues[vehicle] = { found: false }; }); }
+  if (!d) return `<div class="small muted" style="margin:6px 0">${icon("info", 13)} Checking official recalls and owner complaints…</div>`;
+  if (!d.found && !d.note) return "";
+  const rec = d.recalls || [], comp = d.complaints || { total: 0, top_components: [] };
+  const head = rec.length ? `<b style="color:var(--bad)">${rec.length} safety recall${rec.length === 1 ? "" : "s"}</b>` : "No safety recalls";
+  const sum = `${head} · ${comp.total ? comp.total + " owner complaint" + (comp.total === 1 ? "" : "s") : "no owner complaints"} on file${d.nhtsa_model ? ` <span class="muted">(NHTSA: ${esc(d.nhtsa_model)})</span>` : ""}`;
+  if (!rec.length && !comp.total) return `<div class="small muted" style="margin:6px 0">${icon("check", 13)} ${sum}. <span title="${esc(d.note || "")}">Source: NHTSA</span></div>`;
+  return `<details class="small" style="margin:6px 0"><summary style="cursor:pointer">${icon("info", 13)} ${sum}. The AI agent uses these when it diagnoses.</summary>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+      ${rec.map(r => `<div class="banner warn small" style="margin:0"><span><b>Recall ${esc(r.campaign || "")} · ${esc(r.component || "")}</b><br>${esc(r.summary)}${r.remedy ? `<br><span class="muted">Fix: ${esc(r.remedy)}</span>` : ""}</span></div>`).join("")}
+      ${comp.top_components && comp.top_components.length ? `<div><b>What owners report most:</b> ${comp.top_components.map(c => `${esc(c.component.toLowerCase())} (${c.reports})`).join(", ")}</div>` : ""}
+      <div class="muted">Source: NHTSA public recall and complaint records for this year, make and model.</div>
+    </div></details>`;
 }
 function currentTab(){ return parse().params.get("tab") || "estimate"; }
 function paintPanel(t){

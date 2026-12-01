@@ -12,8 +12,9 @@ import sms from "./api/sms.js";
 import smsInbound from "./api/sms-inbound.js";
 import workspace from "./api/workspace.js";
 import geo from "./api/geo.js";
+import vehicles from "./api/vehicles.js";
 
-const ROUTES = [["/api/sms-inbound", smsInbound], ["/api/sms", sms], ["/api/chat", chat], ["/api/shop", shop], ["/api/price", priceApi], ["/api/lab", lab], ["/api/workspace", workspace], ["/api/geo", geo]];
+const ROUTES = [["/api/sms-inbound", smsInbound], ["/api/sms", sms], ["/api/chat", chat], ["/api/shop", shop], ["/api/price", priceApi], ["/api/lab", lab], ["/api/workspace", workspace], ["/api/geo", geo], ["/api/vehicles", vehicles]];
 const root = join(dirname(fileURLToPath(import.meta.url)), "public");
 const port = Number(process.env.PORT) || 3000;
 
