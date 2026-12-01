@@ -225,3 +225,14 @@ console.log("ALL OFFLINE TESTS PASSED (incl. sandbox jobs)");
   if (saved) process.env.LLM_API_KEY = saved;
   console.log("per-visitor chat cap ok");
 }
+
+// 17. The pricing tool itself refuses parts when the agent's own top-cause confidence is below 0.65
+{
+  const bad = await runTool("calculate_estimate", { labor_hours: 1.5, parts: [{ part_id: 35, qty: 1 }], top_cause_confidence: 0.45 }, { snapshot: true });
+  assert.ok(bad.error && /diagnostic only/.test(bad.error));
+  const ok = await runTool("calculate_estimate", { labor_hours: 1, parts: [], top_cause_confidence: 0.45 }, { snapshot: true });
+  assert.ok(ok.total > 0);
+  const sure = await runTool("calculate_estimate", { labor_hours: 1.5, parts: [{ part_id: 35, qty: 1 }], top_cause_confidence: 0.85 }, { snapshot: true });
+  assert.ok(sure.total > 0);
+  console.log("low-confidence parts guard ok");
+}
