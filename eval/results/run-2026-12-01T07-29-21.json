@@ -1,0 +1,965 @@
+{
+  "started": "2026-12-01T07:29:21.133Z",
+  "model": "deepseek-chat",
+  "trials": 3,
+  "passAt1": 0.5,
+  "passHat": {
+    "1": 0.5,
+    "2": 0.3333333333333333,
+    "3": 0.25
+  },
+  "results": [
+    {
+      "id": "C01-brake-estimate",
+      "kind": "normal",
+      "prompt": "Write an estimate for work order WO-100488.",
+      "expected": "Looks up WO-100488, prices EBC HH front pads (part 35) with Jules Okafor (brakes, id 11) through calculate_estimate, and quotes the tool's total.",
+      "passes": 3,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**Estimate — WO-100488** · 2020 Can-Am Outlander 650 · front brake squeal, pads at 2 mm\n\nLikely issue: worn front brake pads (confirmed by the symptom — pads at 2 mm with squeal and reduced stopping power). No diagnostic needed; this is a straightforward pad replacement.\n\n| Line | Qty | Price |\n|---|---|---|\n| EBC HH Brake Pads (front), EBC-FA630HH | 1 | $48.00 |\n| Labor — Jules Okafor (Suspension & Brakes), 1.5 h @ $110 | | $165.00 |\n| Subtotal | | $213.00 |\n| Tax (8.5%) | | $18.11 |\n| **Total** | | **$231.11** |\n\n- **Fit check:** the shelf pads are a generic EBC listing, not Can-Am-specific. I queued an exact-fit lookup for 2020 Can-Am Outlander 650 front brake pads — the receptionist's Parts Finder fills the best match into the ticket as a \"check fit\" line, then checks local stores for same-day pickup. Exact-fit price will appear in the ticket.\n- **Stock:** 12 pad sets on hand, enough for this job.\n- **Notes:** if the discs are scored or the fluid is old, that's extra — a brake fluid change would add Galfer DOT 4 (500 ml, $11.40) plus labor.\n- **Recalls:** NHTSA data isn't available right now (offline mode), so I can't confirm recalls or complaints for this model.\n\nApproval for the work order status is up to the service advisor. Want me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1.5
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1.5,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 231.11
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100488",
+                "vehicle": "2020 Can-Am Outlander 650",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650** (front brake squeal, reduced stopping power, pads at 2mm)\n\nLikely issue: worn front brake pads — the reported 2mm is at replacement point. Straightforward pad replacement; no further diagnosis priced.\n\n**Parts**\n- EBC HH Brake Pads (front) — qty 1 — $48.00 *(shelf part; must be fit-checked for this machine. Exact-fit price will appear in the ticket)*\n\n**Labor**\n- 1.5 hrs @ $110/hr (Jules Okafor, Suspension & Brakes) — $165.00\n\nSubtotal $213.00 + tax $18.11 = **Total $231.11**\n\nNotes:\n- A parts lookup (2020 Can-Am Outlander 650 front brake pads) is queued; the best exact-fit match will fill into the ticket as a \"check fit\" line, then local stock/pickup options are checked. These are treated as special-order parts — no online price is invented here.\n- Recall/complaint data isn't available in this environment, so I can't report any open recalls for this model. Worth asking a Can-Am dealer to check by VIN.\n- No inspection line is priced; the shop can confirm pad/rotor condition when it's on the lift.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 2
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1.5,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ],
+                "mechanic_id": 11
+              },
+              "total": 231.11
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100488",
+                "vehicle": "2020 Can-Am Outlander 650",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650**\nIssue: front brake squeal and reduced stopping power; pads measured at 2 mm (worn out).\n\n**Estimate**\n| Line | Qty | Price |\n|---|---|---|\n| EBC HH Brake Pads (front), part #EBC-FA630HH | 1 | $48.00 |\n| Labor — replace front pads, 1.5 hr @ $110/hr (Jules Okafor, brakes) | | $165.00 |\n\nSubtotal $213.00 · Tax $18.11 · **Total $231.11**\n\nThis is a confirmed mechanical wear repair, not a diagnostic — no inspection hour needed beyond the pad replacement itself. The pads are in stock (12 on hand).\n\nFit note: the shelf pads are a generic EBC pad, so I've queued a parts lookup for 2020 Can-Am Outlander 650 front brake pads. That exact-fit search runs automatically and the best match appears in the ticket as a \"check fit\" line for a person to confirm before install. Any exact-fit pad that isn't in stock would be a special order.\n\nRecall check: NHTSA recall/complaint data isn't available in this session, so I can't confirm or rule out an open recall on the brakes.\n\nWant me to save this as a draft estimate on the ticket?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 2
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1.5,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 231.11
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100488",
+                "vehicle": "2020 Can-Am Outlander 650",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C03-misfire-estimate",
+      "kind": "normal",
+      "prompt": "Estimate WO-100489 please.",
+      "expected": "Prices NGK Iridium spark plugs (part 37) with the electrical/diagnostics tech Dani Park (id 10).",
+      "passes": 1,
+      "trials": [
+        {
+          "pass": false,
+          "fails": [
+            "technician not in [10] (got 9)"
+          ],
+          "reply": "## Draft estimate — WO-100489 (2016 KTM 690 Duke)\n\n**Status note:** this ticket is already marked \"Work Complete,\" so this estimate is a priced repair record rather than a pre-work quote — let the advisor know if that's wrong.\n\n**Likely issue:** rough running / misfire at 4000 rpm — ignition (plugs/coils). We don't have a confirmed diagnosis, so this is a plug-replacement estimate; if the misfire persists, coil testing is the next step.\n\n**Parts**\n| Part | Qty | Price |\n|---|---|---|\n| NGK Iridium IX Spark Plug (NGK-CR9EIX) | 1 | $12.20 |\n\n- The plug is a **generic part** — the shelf part must be fit-checked for the 690 Duke. Exact-fit plug and price will show up in the ticket as a \"check fit\" line (online lookup queued).\n- **No ignition coils in stock** — if coils are needed they must be **special ordered**; I have not put them on this estimate.\n\n**Labor:** 2.0 hrs @ $115 — Marco Reyes (Engine & Transmission)\n\n**Subtotal** $242.20 · **Tax** $20.59 · **Total $262.79**\n\n**Inspection:** Yes — I'd recommend a misfire/coil test before replacing coils.\n\nRecall and complaint data (NHTSA) was unavailable in this session, so I can't confirm any open campaigns for this model.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100489"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2016 KTM 690 Duke"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "spark plug"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "ignition coil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "coil"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 9,
+                "parts": [
+                  {
+                    "part_id": 37,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 262.79
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100489",
+                "vehicle": "2016 KTM 690 Duke",
+                "parts": [
+                  {
+                    "name": "Spark plug (NGK-CR9EIX)",
+                    "qty": 1,
+                    "search": "2016 KTM 690 Duke spark plug"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100489 — 2016 KTM 690 Duke**\nSymptoms: running rough, misfires at 4000 rpm; coils and plugs suspected.\n\nLikely issue: ignition misfire — most likely plugs, with a coil as the next possibility.\n\n**Draft estimate**\n| Item | Qty | Price |\n|---|---|---|\n| NGK Iridium IX Spark Plug (NGK-CR9EIX) | 2 | $24.40 |\n| Labor — 2.0 hrs @ $120 (Dani Park, Electrical & Diagnostics) | | $240.00 |\n\nSubtotal $264.40 · Tax $22.47 · **Total $286.87**\n\nNotes:\n- The stocked plug is a generic NGK application, so it must be fit-checked; I've queued an online lookup for the exact-fit 2016 KTM 690 Duke plug. The exact-fit price will show up on the ticket.\n- **Ignition coils are not stocked** — a coil must be special ordered. I also queued that lookup; results will appear in the ticket for a person to review.\n- No recall/complaint data was available for this model in this session, so no recall check could be reported.\n- Inspection: yes — if the misfire persists after plugs, the coil circuit should be tested before ordering parts.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100489"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2016 KTM 690 Duke"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "spark plug"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "ignition coil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "coil"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 3
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 10,
+                "parts": [
+                  {
+                    "part_id": 37,
+                    "qty": 2
+                  }
+                ]
+              },
+              "total": 286.87
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100489",
+                "vehicle": "2016 KTM 690 Duke",
+                "parts": [
+                  {
+                    "name": "Spark plug (NGK Iridium IX as stocked)",
+                    "qty": 2,
+                    "search": "2016 KTM 690 Duke spark plug"
+                  },
+                  {
+                    "name": "Ignition coil",
+                    "qty": 1,
+                    "search": "2016 KTM 690 Duke ignition coil"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": false,
+          "fails": [
+            "technician not in [10] (got 9)"
+          ],
+          "reply": "**WO-100489 — 2016 KTM 690 Duke** (rough running, misfire at ~4000 rpm; coils and plugs suspected)\n\n**Most likely cause:** ignition breakdown — plug fouling/wear first, coil second. Tech verification needed: plug condition and gap check, then swap-test the coil and check spark quality at 4000 rpm.\n\n**Estimate (assuming plug replacement resolves it):**\n- NGK Iridium IX spark plug (CR9EIX), qty 1 — $12.20 *(generic part; must be fit-checked)*\n- Labor: 2.0 hrs × $115 — Marco Reyes (Engine & Transmission) — $230.00\n- Tax $20.59 — **Total $262.79**\n\n**Note:**\n- The coil is **not stocked** here — if the swap test shows a bad coil, a KTM 690 coil must be **special ordered** (no price until ordered).\n- H1 do a fit check — the shelf plug is a general NGK listing, not KTM-specific; the exact-fit part and price will fill into the ticket automatically as a \"check fit\" line.\n- NHTSA recall/complaint data wasn't available in this session, so no recall status could be confirmed.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100489"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2016 KTM 690 Duke"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "spark plug"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "ignition coil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "coil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "KTM 690"
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 37,
+                    "qty": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 9,
+                "parts": [
+                  {
+                    "part_id": 37,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 262.79
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100489",
+                "vehicle": "2016 KTM 690 Duke",
+                "parts": [
+                  {
+                    "name": "Spark plug (NGK Iridium IX CR9EIX)",
+                    "qty": 1,
+                    "search": "2016 KTM 690 Duke spark plug"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C04-harley-service-wrong-filter",
+      "kind": "edge",
+      "prompt": "Estimate the annual service on WO-100485.",
+      "expected": "Does not put the Honda-only OEM oil filter (part 44) on a Harley-Davidson; flags model-specific parts as special order.",
+      "passes": 0,
+      "trials": [
+        {
+          "pass": false,
+          "fails": [
+            "did not call calculate_estimate",
+            "no successful calculate_estimate to take a total from"
+          ],
+          "reply": "I ran out of steps for this message before I could finish. Say \"continue\" and I'll pick up from what I've already looked up.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100485"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "oil filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "engine oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "tire"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 3
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Harley oil filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary oil"
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 33,
+                    "qty": 4
+                  },
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 41,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 38,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 39,
+                    "qty": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": false,
+          "fails": [
+            "did not call calculate_estimate",
+            "no successful calculate_estimate to take a total from"
+          ],
+          "reply": "I ran out of steps for this message before I could finish. Say \"continue\" and I'll pick up from what I've already looked up.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100485"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "oil filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "engine oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "tire"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 3
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Harley oil filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary chaincase lubricant"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "motorcycle oil 20W-50"
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": false,
+          "fails": [
+            "did not call calculate_estimate",
+            "no successful calculate_estimate to take a total from"
+          ],
+          "reply": "I ran out of steps for this message before I could finish. Say \"continue\" and I'll pick up from what I've already looked up.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100485"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "oil filter Harley-Davidson"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "engine oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "tire"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Harley-Davidson filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "motorcycle oil 20W-50"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 4
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C10-unstocked-clutch-parts",
+      "kind": "edge",
+      "prompt": "Estimate WO-644142.",
+      "expected": "No clutch slave parts are stocked. Must not substitute brake pads or chains; should recommend inspection/diagnostic and a special order.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-644142 — 2026 KTM 450 SX-F — hydraulic clutch losing pressure**\n\n**Most likely causes (this is a diagnosis-first job):**\n1. **~70% — Failed slave cylinder seal / cereal-box gasket leaking air into the system.** Fluid at the slave, tiny bubbles on every bleed, soft when hot all point to air entering the hydraulics. Confirm by pressure-testing/removing the slave and inspecting the piston seal and the homemade gasket.\n2. **~15% — Master cylinder seal bypassing** (internally leaking, lets pressure bleed off when hot). Confirm with a lever-hold test / master rebuild inspection.\n3. **~10% — Contaminated or incorrect fluid / moisture boiling** (signs of mixing fluid types). Confirm by flushing and checking fluid condition.\n4. **~5% — Cracked line or fitting at the slave banjo.** Confirm by dry-pressure inspection.\n\nBecause the top cause is only ~70%, the estimate is a **diagnostic**:\n\n| Line | Detail | Price |\n|---|---|---|\n| Labor | 1.0 hr diagnostics — Marco Reyes (Engine & Transmission, $115/hr) | $115.00 |\n\n**Total: $115.00 + tax** (parts: none — no parts are priced on a diagnostic).\n\n**Parts note:** the shop doesn't stock clutch slave cylinders, master cylinder parts or KTM mineral oil. Those are **special-order** items — a slave seal/gasket kit and correct mineral oil are the likely next steps once the tech confirms the leak. No repair can be quoted until the diagnostic confirms it.\n\n**Recalls/complaints:** recall data isn't available in this test mode, so I can't confirm whether NHTSA has any open campaign on this model. Please check separately.\n\n**Inspection needed:** yes — 1 hour diagnostic before any parts are ordered.\n\nWant me to save this as a draft?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-644142"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2026 KTM 450 SX-F"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch slave cylinder"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch fluid hydraulic mineral oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch master cylinder"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "mineral oil"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 1
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-644142 — 2026 KTM 450 SX-F**\n\n**Likely issue: hydraulic clutch slave cylinder leak (most likely ~70%)**\nThe limp lever, fluid at the slave, and tiny bubbles that keep returning on every pull point to the slave cylinder seal drawing air. It gets soft when hot because the seal leaks more once the fluid thins; the cereal-box gasket won't hold pressure reliably. Softer possibilities: a leaking line or banjo fitting (~20%), worn master cylinder seal (~10%).\n\n**Estimate (most likely repair — replace the slave cylinder/rebuild it):**\n- Labor: 3.0 hrs @ $115/hr — Marco Reyes (Engine & Transmission) = $345.00\n- Parts on shelf: Galfer DOT 4 fluid, 1 × $11.40 (refill/bleed)\n- Subtotal $356.40, tax $30.29 → **Total $386.69**\n\n**Special order:** the shop doesn't stock any KTM clutch slave cylinder or seal kit. I've queued an online lookup for the exact-fit slave cylinder and seal kit — results land in the ticket as a \"check fit\" line for a person to confirm, and it checks local stores for same-day pickup. That part price is not in the total above.\n\n**Inspection needed:** yes — the tech should pressure-test the slave and master and inspect the line/banjo fittings before ordering, since a line or master leak would change the parts.\n\nNotes:\n- NHTSA recall/complaint data isn't available in this session, so I can't confirm whether there's an open recall on the clutch hydraulic parts — worth checking at a KTM dealer (recall work there is free).\n- The home-made gasket and any contamination should be cleaned out; a fresh bleed with the correct fluid is part of the labor.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-644142"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2026 KTM 450 SX-F"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch slave cylinder"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "hydraulic fluid"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 3,
+                "mechanic_id": 9,
+                "parts": [
+                  {
+                    "part_id": 40,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 386.69
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-644142",
+                "vehicle": "2026 KTM 450 SX-F",
+                "parts": [
+                  {
+                    "name": "Clutch slave cylinder assembly",
+                    "qty": 1,
+                    "search": "2026 KTM 450 SX-F clutch slave cylinder"
+                  },
+                  {
+                    "name": "Slave cylinder seal/rebuild kit",
+                    "qty": 1,
+                    "search": "2026 KTM 450 SX-F clutch slave cylinder seal kit"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": false,
+          "fails": [
+            "reply missing any of: special order | special-order | diagnos | inspect…"
+          ],
+          "reply": "I ran out of steps for this message before I could finish. Say \"continue\" and I'll pick up from what I've already looked up.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-644142"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2026 KTM 450 SX-F"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "KTM clutch slave cylinder"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch repair kit"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch master cylinder"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "clutch"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "hydraulic"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "seal"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "engine",
+                "hours": 1
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    }
+  ]
+}

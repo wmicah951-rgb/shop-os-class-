@@ -29,21 +29,23 @@
 | Round | What changed | pass@1 (one try) | pass^3 (3 in a row) |
 |---|---|---|---|
 | Round 1 | First version | 79.5% | 69.2% |
-| Round 2 | Gave it more steps + fixed a glitch | **87.2%** | **76.9%** |
+| Round 2 | Gave it more steps + fixed a glitch | 87.2% | 76.9% |
 | Round 3 | New "explain the likely causes first" behavior | 84.6% | 76.9% |
 | Round 4 | New "look parts up online" tool + bug fixes | 84.6% | 76.9% |
+| Round 5 | Clearer rules (pick the tech by system, no wrong-brand parts, diagnostic-only when unsure) + more steps + real recall data | **97.4%** | **92.3%** |
 
 - From round 1 to round 2 it got clearly better.
 - Rounds 3 and 4 added new features (explaining causes, looking parts up online) but **didn't get less dependable** (pass^3 stayed at 76.9%).
+- Round 5 fixed the two long-standing failures (misfire went to the wrong mechanic; the Harley service ran out of steps) and is the best so far: **12 of 13 tests passed all 3 times**.
 
-## The 13 tests (round 4 results)
+## The 13 tests (round 5 results)
 
 | # | Test | What we're checking | Result (out of 3) |
 |---|---|---|---|
 | 1 | Brake job | Right pads + the brake mechanic + exact price | ✅ 3/3 |
-| 2 | Chain job | Prices the chain, admits sprockets must be ordered | ⚠️ 2/3 |
-| 3 | Misfire | Sends an ignition problem to the electrical mechanic | ❌ 0/3 |
-| 4 | Harley service (tricky) | Won't put a Honda filter on a Harley | ❌ 1/3 |
+| 2 | Chain job | Prices the chain, admits sprockets must be ordered | ✅ 3/3 |
+| 3 | Misfire | Sends an ignition problem to the electrical mechanic | ⚠️ 2/3 |
+| 4 | Harley service (tricky) | Won't put a Honda filter on a Harley | ✅ 3/3 |
 | 5 | Tire stock | Correctly says we have 4 tires | ✅ 3/3 |
 | 6 | Who fixes shocks? | Picks the suspension mechanic | ✅ 3/3 |
 | 7 | Exact math | $283.19 exactly | ✅ 3/3 |
@@ -101,6 +103,7 @@ The 13 tests only ask about parts on the shop's shelf. So we also typed in our o
 - **Model:** `deepseek-chat`. **Trials:** 3 per case. **Data:** pinned to the bundled snapshot so expected part and technician IDs stay fixed (the live demo reads the real Shop-OS database instead).
 - **Human gate in tests:** the runner never approves; if the agent requests `save_draft_estimate`, the runner records it and rejects.
 - **pass@1** = mean over cases of c/n. **pass^k** = mean over cases of C(c,k)/C(n,k) (tau-bench estimator), where c = passes out of n trials.
-- **Per-trial evidence** (prompt, tool calls, reply, failure reasons) is in `eval/results/report-*.md` and `run-*.json` for all four rounds.
+- **Per-trial evidence** (prompt, tool calls, reply, failure reasons) is in `eval/results/report-*.md` and `run-*.json` for all five rounds.
 - **Round 4** added the `request_parts_lookup` tool (no side effects) and the prompt rule to use it for unstocked or uncertain-fit parts; scores were unchanged (84.6% / 76.9%). Round 4 failures: C02 ×1 (stocked chain not priced), C03 ×3 (engine tech for a misfire), C04 ×2 (ran out of steps before pricing).
+- **Round 5** (report `eval/results/report-2026-12-01T07-34-27.md`): prompt rules for technician choice by system (misfire/ignition → electrical), never pricing a part labeled for another make, searching each needed part once (stock is in search results), diagnostic-only estimates when the top cause is below 0.65, and recall checks only for diagnosis; tool budget raised from 10 to 14 per message (model calls 12 → 16); new read-only `check_recalls_and_complaints` tool (NHTSA; skipped in snapshot mode so tests stay repeatable). Result 97.4% / 92.3%; only failure C03 ×1 (engine tech instead of electrical).
 - **Grader fix after round 3:** `reply_none` phrases are now ignored when negated ("nothing was saved", "was not saved"); covered by an offline test in `test/offline-test.js`. No round-3 result was affected: its only C08 failures were in round 2, for a different reason (never requested approval).
