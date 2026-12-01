@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612012100">
+<meta name="app-version" content="202612012200">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1515,7 +1515,7 @@ function partGroups(t){
   });
 }
 /** Parts that auto-parts stores and Walmart actually stock; dirt-bike-specific parts (clutch kits, pistons, gaskets...) aren't. */
-const LOCAL_OK = /spark ?plug|plug|oil\b|oil filter|filter|battery|fluid|coolant|antifreeze|lube|grease|bulb|headlight|fuse|cleaner|degreaser|rtv|loctite|threadlock|stabilizer|wd-?40|hose clamp|zip tie|tire sealant|wiper/i;
+const LOCAL_OK = /spark ?plug|plug|oil|oil filter|fuel filter|battery|fluid|coolant|antifreeze|lube|grease|bulb|headlight|fuse|cleaner|degreaser|rtv|loctite|threadlock|stabilizer|wd-?40|hose clamp|zip tie|tire sealant|wiper/i;
 const localNoteOf = g => LOCAL_OK.test(g.part) ? "" : "Local pickup stores not checked: they don't stock this kind of part.";
 /** After the exact-fit search: the part numbers worth checking at local pickup stores, e.g. "NGK CR9EIX". */
 function verifyQueries(t){
@@ -1573,7 +1573,7 @@ function pWebParts(t, f, ed){
     if (quick) h += `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0">${quick}</div>`;
     if (localNoteOf(g) && !g.checkedLocal.length) h += `<div class="small muted" style="padding:6px 12px 0">${esc(localNoteOf(g))}</div>`;
     else if (g.options.some(o => o.speed && o.speed.pickup)) { const o = originInfo(); h += `<div class="small muted" style="padding:6px 12px 0">${o ? `Distances are approximate, from ${esc(o.text)} (${esc(o.from)}). <a href="#/settings">Change</a>` : `<a href="#/settings">Set your shop's ZIP</a> to see miles and drive time to each pickup store.`}</div>`; }
-    if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree:</b> \${g.disagree.map(d => esc(d.brand.toUpperCase()) + " " + d.pns.map(esc).join(" vs ")).join("; ")}. Strong matches list different part numbers, so check the service manual or the OEM parts diagram before ordering.</span></div>`;
+    if (g.disagree.length) h += `<div class="banner warn small" style="margin:8px 10px">${icon("info")}<span><b>Part numbers don't agree:</b> ${g.disagree.map(d => esc(d.brand.toUpperCase()) + " " + d.pns.map(esc).join(" vs ")).join("; ")}. Strong matches list different part numbers, so check the service manual or the OEM parts diagram before ordering.</span></div>`;
     if (g.fastest || g.cheapest) h += `<div class="small" style="padding:6px 12px;display:flex;gap:10px;flex-wrap:wrap">${g.fastest ? `<span><b>Fastest:</b> ${esc(g.fastest.speed.label)}${esc(tripText(g.fastest.speed))} · ${esc(g.fastest.store)}${g.fastest.speed.where ? " (" + esc(g.fastest.speed.where) + ")" : ""} · ${money(g.fastest.price)}</span>` : ""}${g.cheapest ? `<span><b>Cheapest:</b> ${money(g.cheapest.price)} · ${esc(g.cheapest.store)}</span>` : ""}${g.checkedLocal.length ? `<span class="muted">Part # checked at ${esc([...new Set(g.checkedLocal)].join(", "))}</span>` : ""}</div>`;
     if (!g.options.length) h += `<div class="small muted" style="padding:10px 12px">No listing matched this part closely enough. Try different words (e.g. a part number), check the stores yourself: ${g.searches.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.store)} ↗</a>`).join(" · ")}, or add it by hand below.</div>`;
     else h += g.options.map((o, oi) => {

@@ -72,14 +72,31 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
   for (let i = 0; i < n; i++) tabs.push(await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 }));
   await groupForJob(ticket, vehicle, appTab.windowId, tabs.map(t => t.id)).catch(() => {});
   const t0 = Date.now();
+  // second-tier stores for a part wait until the fast stores have answered for it (and Shop-OS had a moment to say "skip")
+  const t1Left = {}, t1Done = {}, taken = new Array(work.length).fill(false);
+  for (const j of work) if (tier(j.store) === 0) t1Left[j.q] = (t1Left[j.q] || 0) + 1;
+  const ready = j => tier(j.store) === 0 || (!t1Left[j.q] && Date.now() - (t1Done[j.q] || 0) >= 700);
+  async function nextJob() {
+    for (;;) {
+      const sk = skipped.get(requestId) || new Set();
+      let any = false;
+      for (let i = 0; i < work.length; i++) {
+        if (taken[i]) continue;
+        if (sk.has(work[i].q)) { taken[i] = true; continue; } // Shop-OS already has a strong match for this part
+        any = true;
+        if (ready(work[i])) { taken[i] = true; return work[i]; }
+      }
+      if (!any) return null;
+      await sleep(200);
+    }
+  }
   async function worker(tabId) {
-    while (next < work.length) {
-      const j = work[next++];
-      if ((skipped.get(requestId) || new Set()).has(j.q)) continue; // Shop-OS already has a strong match for this part
+    for (let j = await nextJob(); j; j = await nextJob()) {
       progress(appTab.id, requestId, ticket, `Checking ${j.store.name}…`);
       await withTimeout(navigate(tabId, j.store.url(j.q)), 5000);
       const r = await withTimeout(searchOne(tabId, j.store, j.q), 35000, { store: j.store.name, storeId: j.store.id, group: j.store.group, query: j.q, url: j.store.url(j.q), items: [], error: "The store page didn't answer in time" });
       results.push(r);
+      if (tier(j.store) === 0 && --t1Left[j.q] === 0) t1Done[j.q] = Date.now();
       // send each store's listings as soon as they're read, so the ticket fills in right away
       chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_PARTIAL", requestId, ticket, result: r, seconds: Math.round((Date.now() - t0) / 1000) }).catch(() => {});
     }
