@@ -428,6 +428,16 @@ function addToCart(qty) {
     else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, String(qty));
     q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  // the price the store shows right now, so Shop-OS can catch a price change since the search
+  let price = 0;
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try { for (const n of [].concat(JSON.parse(s.textContent))) for (const m of [].concat(n && n["@graph"] ? n["@graph"] : n)) {
+      if (!m || !/Product/.test(String(m["@type"])) || price) continue;
+      const o = [].concat(m.offers || [])[0] || {}; price = Number(o.price || o.lowPrice || (o.priceSpecification && o.priceSpecification.price)) || 0;
+    } } catch {}
+  }
+  if (!price) { const el = document.querySelector('[itemprop="price"], meta[property="product:price:amount"], meta[property="og:price:amount"]'); price = el ? Number(String(el.getAttribute("content") || el.textContent).replace(/[^\d.]/g, "")) || 0 : 0; }
+  if (!price) { const el = document.querySelector('.x-price-primary, [data-testid="x-price-primary"], .price-current, [data-testid*="price" i]'); const m = el && /\$\s?(\d{1,5}(?:,\d{3})*\.\d{2})/.exec(el.innerText || ""); price = m ? Number(m[1].replace(/,/g, "")) : 0; }
   btn.click();
-  return { ok: true, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
+  return { ok: true, price: Math.round(price * 100) / 100, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
 }
