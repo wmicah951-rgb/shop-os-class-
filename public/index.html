@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612020700">
+<meta name="app-version" content="202612020800">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1709,7 +1709,7 @@ window.addEventListener("message", e => {
       const fixedPrices = !!(changed.length && f && editable(f));
       if (changed.length){ cc.error = true; logEvent(t, "Parts Finder", `Store price changed when adding to the cart: ${changed.join("; ")}.${fixedPrices ? " Updated the estimate to match." : " The estimate the customer saw is unchanged; check before ordering."}`); }
       if (fixedPrices) reprice(t);
-      cc.status = e.data.error ? "Parts Finder: " + e.data.error : `${okN} of ${cc.items.length} added to the ${cc.store} cart.${changed.length ? (fixedPrices ? " The store's price changed, so the estimate was updated to match." : " The store's price changed since the estimate was sent: check it before you order.") : ""} The store tab is open: check the cart and check out yourself, then click "Mark ordered".`;
+      cc.status = e.data.error ? "Parts Finder: " + e.data.error : `${okN} of ${cc.items.length} in the ${cc.store} cart.${changed.length ? (fixedPrices ? " The store's price changed, so the estimate was updated to match." : " The store's price changed since the estimate was sent: check it before you order.") : ""} ${e.data.cartPage ? `The ${cc.store} cart page is open in one tab with everything in it` : "The store tab is open"}: check the cart and check out yourself, then click "Mark ordered".`;
       if (okN) logEvent(t, "Parts Finder", `Added ${okN} part${okN === 1 ? "" : "s"} to the ${cc.store} cart (not ordered yet).`);
       refreshTicket(); return;
     }

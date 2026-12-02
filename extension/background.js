@@ -390,7 +390,8 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
     await chrome.tabs.create({ url: u, active: true, windowId: appTab.windowId });
     return chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: list.map(i => ({ name: i.name, ok: true, note: "Confirm on Amazon's page" })), opened: true });
   }
-  const tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 });
+  // one cart tab per store per job: clicking again (or adding more parts later) reuses it instead of opening another tab
+  const tab = await cartTabFor(ticket, host, appTab.windowId);
   await groupForJob(ticket, vehicle, appTab.windowId, [tab.id]).catch(() => {});
   const out = [];
   for (const [k, it] of list.entries()) {
@@ -404,10 +405,29 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
     }
     out.push({ name: it.name, url: it.url, ...r });
     if (r.needsChoice || r.blocked) break; // leave that page open for the person
+    if (r.ok && !r.already) await sleep(1500); // let the store save the cart before the next page loads
   }
-  // show the store with the cart ready: the person reviews it and checks out themselves
+  // finish on the store's cart page, so the person sees every part together and checks out themselves
+  const stuck = out.some(r => r.needsChoice || r.blocked), cartUrl = cartPageFor(host);
+  if (!stuck && cartUrl && out.some(r => r.ok)) { await navigate(tab.id, cartUrl).catch(() => {}); await waitComplete(tab.id, 20000).catch(() => {}); }
   await chrome.tabs.update(tab.id, { active: true });
-  chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: out, opened: true });
+  chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: out, opened: true, cartPage: !stuck && !!cartUrl });
+}
+// The store's own cart page (a person reviews and checks out there). Stores not listed stay on the last product page.
+function cartPageFor(host) {
+  const h = host.replace(/^www\./, "");
+  const CART = { "ebay.com": "https://cart.ebay.com/", "walmart.com": "https://www.walmart.com/cart", "amazon.com": "https://www.amazon.com/gp/cart/view.html",
+    "revzilla.com": "https://www.revzilla.com/cart", "partzilla.com": "https://www.partzilla.com/cart", "autozone.com": "https://www.autozone.com/cart",
+    "oreillyauto.com": "https://www.oreillyauto.com/cart" };
+  return CART[h] || "";
+}
+async function cartTabFor(ticket, host, windowId) {
+  const { cartTabs = {} } = await chrome.storage.session.get("cartTabs");
+  const key = ticket + "|" + host.replace(/^www\./, ""), id = cartTabs[key];
+  if (id) { try { const t = await chrome.tabs.get(id); if (t && t.windowId === windowId) return t; } catch {} }
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId, index: 10000 });
+  cartTabs[key] = tab.id; await chrome.storage.session.set({ cartTabs });
+  return tab;
 }
 // Runs INSIDE a product page: set the quantity and click "Add to cart". Never anything that buys.
 function addToCart(qty) {
@@ -418,16 +438,6 @@ function addToCart(qty) {
   const btns = [...document.querySelectorAll('button, input[type="submit"], a[role="button"], [data-testid*="add-to-cart" i], [id*="add-to-cart" i], [id*="addtocart" i]')]
     .filter(visible).filter(b => { const t = (b.innerText || b.value || b.getAttribute("aria-label") || "").trim(); return /add to (cart|bag|basket)|add for pickup|add for delivery/i.test(t) && !NEVER.test(t) && t.length < 60; });
   const btn = btns[0];
-  // a required size / color / fitment choice that is still empty: a person has to pick it
-  const unpicked = [...document.querySelectorAll("select")].filter(visible).filter(s => /size|color|colour|option|variant|fitment|year|model/i.test((s.name || "") + " " + (s.id || "") + " " + (s.getAttribute("aria-label") || "")) && (!s.value || /select|choose/i.test(s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : "")));
-  if (unpicked.length) return { ok: false, needsChoice: true, note: "Pick the size/option on this page, then add it to the cart" };
-  if (!btn) return { ok: false, note: "No Add to cart button found (out of stock or a different page layout)" };
-  const q = [...document.querySelectorAll('input[name*="qty" i], input[name*="quantity" i], input[aria-label*="quantity" i], select[name*="qty" i], select[name*="quantity" i]')].filter(visible)[0];
-  if (q && qty > 1) {
-    if (q.tagName === "SELECT") { const opt = [...q.options].find(o => Number(o.value) === qty); if (opt) q.value = opt.value; }
-    else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, String(qty));
-    q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new Event("change", { bubbles: true }));
-  }
   // the price the store shows right now, so Shop-OS can catch a price change since the search
   let price = 0;
   for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -438,6 +448,20 @@ function addToCart(qty) {
   }
   if (!price) { const el = document.querySelector('[itemprop="price"], meta[property="product:price:amount"], meta[property="og:price:amount"]'); price = el ? Number(String(el.getAttribute("content") || el.textContent).replace(/[^\d.]/g, "")) || 0 : 0; }
   if (!price) { const el = document.querySelector('.x-price-primary, [data-testid="x-price-primary"], .price-current, [data-testid*="price" i]'); const m = el && /\$\s?(\d{1,5}(?:,\d{3})*\.\d{2})/.exec(el.innerText || ""); price = m ? Number(m[1].replace(/,/g, "")) : 0; }
+  price = Math.round(price * 100) / 100;
+  // already in this cart (eBay shows "See in cart" instead of "Add to cart"): nothing to click, it's there
+  const inCart = [...document.querySelectorAll('button, a')].filter(visible).find(b => /^(see|view|go to) (it )?in (your )?cart$|^in (your )?cart$|^view in cart$/i.test((b.innerText || b.getAttribute("aria-label") || "").trim()));
+  if (!btn && inCart) return { ok: true, already: true, price, note: "Already in your cart" };
+  // a required size / color / fitment choice that is still empty: a person has to pick it
+  const unpicked = [...document.querySelectorAll("select")].filter(visible).filter(s => /size|color|colour|option|variant|fitment|year|model/i.test((s.name || "") + " " + (s.id || "") + " " + (s.getAttribute("aria-label") || "")) && (!s.value || /select|choose/i.test(s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : "")));
+  if (unpicked.length) return { ok: false, needsChoice: true, price, note: "Pick the size/option on this page, then add it to the cart" };
+  if (!btn) return { ok: false, price, note: "No Add to cart button found (out of stock or a different page layout)" };
+  const q = [...document.querySelectorAll('input[name*="qty" i], input[name*="quantity" i], input[aria-label*="quantity" i], select[name*="qty" i], select[name*="quantity" i]')].filter(visible)[0];
+  if (q && qty > 1) {
+    if (q.tagName === "SELECT") { const opt = [...q.options].find(o => Number(o.value) === qty); if (opt) q.value = opt.value; }
+    else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, String(qty));
+    q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new Event("change", { bubbles: true }));
+  }
   btn.click();
-  return { ok: true, price: Math.round(price * 100) / 100, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
+  return { ok: true, price, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
 }
