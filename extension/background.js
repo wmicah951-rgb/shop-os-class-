@@ -35,6 +35,36 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
 const runIn = (tabId, func, args) => withTimeout(chrome.scripting.executeScript({ target: { tabId }, func, args: args || [] }), 6000, [{ result: null }]);
 
+// ── Tab housekeeping. Every tab this extension opens is recorded and closed when its work ends, even if a store page
+// breaks the search. A sweep also closes tabs a stopped worker left behind and old store tabs in a job's tab group.
+// Only ONE tab is ever kept: the Shop-OS cart tab, left on the store's cart page for a person to check out.
+const liveTabs = new Set(); // tabs a running search or cart fill is using right now
+let ownLock = Promise.resolve();
+const editOwn = fn => (ownLock = ownLock.then(async () => { const { ownTabs = {} } = await chrome.storage.session.get("ownTabs"); fn(ownTabs); await chrome.storage.session.set({ ownTabs }); }).catch(() => {}));
+async function openTab(windowId, kind) {
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId, index: 10000 });
+  liveTabs.add(tab.id); await editOwn(o => { o[tab.id] = kind; });
+  return tab;
+}
+async function closeTab(id) {
+  liveTabs.delete(id);
+  await chrome.tabs.remove(id).catch(() => {});
+  await editOwn(o => { delete o[id]; });
+}
+const STORE_HOSTS = ["revzilla.com", "rockymountainatvmc.com", "ebay.com", "partzilla.com", "motosport.com", "cyclegear.com", "denniskirk.com", "amazon.com", "autozone.com", "oreillyauto.com", "walmart.com", "advanceautoparts.com"];
+const isStorePage = u => { if (!u || u === "about:blank") return true; try { const h = new URL(u).hostname; return STORE_HOSTS.some(s => h === s || h.endsWith("." + s)); } catch { return false; } };
+async function sweepTabs(windowId) {
+  const { ownTabs = {}, cartTab } = await chrome.storage.session.get(["ownTabs", "cartTab"]);
+  for (const id of Object.keys(ownTabs).map(Number)) if (!liveTabs.has(id) && id !== cartTab) await closeTab(id);
+  if (windowId == null) return;
+  // store tabs in a job's tab group ("WO-123 · …") that nothing is using: left by an older version or a stopped search.
+  // The tab you're looking at and pages on other sites are never closed.
+  const groups = (await chrome.tabGroups.query({ windowId }).catch(() => [])).filter(g => /^WO-\d+ · /.test(g.title || ""));
+  for (const g of groups) for (const t of await chrome.tabs.query({ groupId: g.id }).catch(() => []))
+    if (!liveTabs.has(t.id) && t.id !== cartTab && !t.active && isStorePage(t.pendingUrl || t.url)) await chrome.tabs.remove(t.id).catch(() => {});
+}
+sweepTabs().catch(() => {}); // a fresh worker has no running searches: close anything a stopped one left open
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === "LOOKUP" && sender.tab) lookup(msg, sender.tab).catch(err => {
     chrome.tabs.sendMessage(sender.tab.id, { type: "SHOPOS_RESULTS", requestId: msg.requestId, ticket: msg.ticket, error: String(err && err.message || err), results: [] });
@@ -52,9 +82,12 @@ async function enabledStores() {
   return enabled;
 }
 
-async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStores }, appTab) {
-  const enabled = allStores ? STORES.map(s => s.id) : await enabledStores(); // allStores: the "Test all stores" check in Shop-OS Settings
-  const stores = STORES.filter(s => enabled.includes(s.id) && (!storeGroup || s.group === storeGroup));
+async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStores, storeIds }, appTab) {
+  await sweepTabs(appTab.windowId).catch(() => {});
+  // storeIds: "Put all parts in one cart" searches only the stores already on the job's order list
+  const only = Array.isArray(storeIds) && storeIds.length ? storeIds : null;
+  const enabled = only || (allStores ? STORES.map(s => s.id) : await enabledStores()); // allStores: the "Test all stores" check in Shop-OS Settings
+  const stores = STORES.filter(s => enabled.includes(s.id) && (only || !storeGroup || s.group === storeGroup));
   const qs = [...new Set((queries || []).map(q => String(q).trim()).filter(Boolean))].slice(0, MAX_QUERIES);
   if (!stores.length || !qs.length) {
     if (storeGroup === "local") return chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_RESULTS", requestId, ticket, results: [], closedTabs: 0, storeGroup });
@@ -69,7 +102,7 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
   let closed = 0, next = 0;
   // open the worker tabs together and group them in ONE call, so a job never gets more than one tab group
   const n = Math.min(MAX_OPEN_TABS, work.length), tabs = [];
-  for (let i = 0; i < n; i++) tabs.push(await chrome.tabs.create({ url: "about:blank", active: false, windowId: appTab.windowId, index: 10000 }));
+  for (let i = 0; i < n; i++) tabs.push(await openTab(appTab.windowId, "search"));
   await groupForJob(ticket, vehicle, appTab.windowId, tabs.map(t => t.id)).catch(() => {});
   const t0 = Date.now();
   // second-tier stores for a part wait until the fast stores have answered for it (and Shop-OS had a moment to say "skip")
@@ -91,7 +124,7 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
     }
   }
   async function worker(tabId) {
-    for (let j = await nextJob(); j; j = await nextJob()) {
+    try { for (let j = await nextJob(); j; j = await nextJob()) {
       progress(appTab.id, requestId, ticket, `Checking ${j.store.name}…`);
       await withTimeout(navigate(tabId, j.store.url(j.q)), 5000);
       const r = await withTimeout(searchOne(tabId, j.store, j.q), 35000, { store: j.store.name, storeId: j.store.id, group: j.store.group, query: j.q, url: j.store.url(j.q), items: [], error: "The store page didn't answer in time" });
@@ -99,11 +132,12 @@ async function lookup({ ticket, vehicle, queries, requestId, storeGroup, allStor
       if (tier(j.store) === 0 && --t1Left[j.q] === 0) t1Done[j.q] = Date.now();
       // send each store's listings as soon as they're read, so the ticket fills in right away
       chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_PARTIAL", requestId, ticket, result: r, seconds: Math.round((Date.now() - t0) / 1000) }).catch(() => {});
+    } } finally {
+      // always close, even if a store page broke the search: blocked stores are listed in the ticket with a link to open them by hand
+      await closeTab(tabId); closed++;
     }
-    // always close: blocked stores are listed in the ticket with a link to open them by hand
-    await chrome.tabs.remove(tabId).catch(() => {}); closed++;
   }
-  await Promise.all(tabs.map(t => worker(t.id)));
+  await Promise.allSettled(tabs.map(t => worker(t.id)));
   skipped.delete(requestId);
   chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_RESULTS", requestId, ticket, results, closedTabs: closed, storeGroup: storeGroup || "" });
 }
@@ -323,8 +357,10 @@ async function readProduct({ url, ticket, requestId }, appTab) {
   let u;
   try { u = new URL(url); } catch { throw new Error("That isn't a valid link."); }
   if (u.protocol !== "https:") throw new Error("Only https:// store links can be read.");
-  const tab = await chrome.tabs.create({ url: u.href, active: false, windowId: appTab.windowId, index: 10000 });
+  await sweepTabs(appTab.windowId).catch(() => {});
+  const tab = await openTab(appTab.windowId, "product");
   try {
+    await chrome.tabs.update(tab.id, { url: u.href });
     await waitComplete(tab.id, 25000);
     let product = null;
     for (let k = 0; k < 6; k++) {
@@ -339,7 +375,7 @@ async function readProduct({ url, ticket, requestId }, appTab) {
     }
     chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_PRODUCT", requestId, ticket, url: u.href, product });
   } finally {
-    chrome.tabs.remove(tab.id).catch(() => {});
+    await closeTab(tab.id);
   }
 }
 // Runs INSIDE the product page. Reads the name and price a person would see; never clicks anything.
@@ -383,14 +419,16 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
   if (!list.length) throw new Error("No store links to add.");
   const host = new URL(list[0].url).hostname;
   if (list.some(i => new URL(i.url).hostname !== host)) throw new Error("All parts in one cart must come from the same store.");
+  await sweepTabs(appTab.windowId).catch(() => {});
   // Amazon has a documented multi-item cart link: one page, the person confirms there
   const asins = list.map(i => (/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(i.url) || [])[1]);
   if (/amazon\.com$/.test(host) && asins.every(Boolean)) {
     const u = "https://www.amazon.com/gp/aws/cart/add.html?" + asins.map((a, k) => `ASIN.${k + 1}=${a}&Quantity.${k + 1}=${list[k].qty}`).join("&");
-    await chrome.tabs.create({ url: u, active: true, windowId: appTab.windowId });
+    const ct = await cartTabFor(ticket, host, appTab.windowId);
+    await navigate(ct.id, u); await chrome.tabs.update(ct.id, { active: true });
     return chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: list.map(i => ({ name: i.name, ok: true, note: "Confirm on Amazon's page" })), opened: true });
   }
-  // one cart tab per store per job: clicking again (or adding more parts later) reuses it instead of opening another tab
+  // ONE cart tab for Shop-OS: every store and every job reuses it, so cart pages never pile up in new tabs
   const tab = await cartTabFor(ticket, host, appTab.windowId);
   await groupForJob(ticket, vehicle, appTab.windowId, [tab.id]).catch(() => {});
   const out = [];
@@ -461,11 +499,17 @@ function cartPageFor(host) {
   return CART[h] || "";
 }
 async function cartTabFor(ticket, host, windowId) {
-  const { cartTabs = {} } = await chrome.storage.session.get("cartTabs");
-  const key = ticket + "|" + host.replace(/^www\./, ""), id = cartTabs[key];
-  if (id) { try { const t = await chrome.tabs.get(id); if (t && t.windowId === windowId) return t; } catch {} }
-  const tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId, index: 10000 });
-  cartTabs[key] = tab.id; await chrome.storage.session.set({ cartTabs });
+  const { cartTab: id, cartTabs = {} } = await chrome.storage.session.get(["cartTab", "cartTabs"]);
+  let tab = null;
+  if (id) { try { const t = await chrome.tabs.get(id); if (t && t.windowId === windowId) tab = t; } catch {} }
+  // 1.6.4-1.6.6 kept a cart tab per job and store: close those so only one is left
+  for (const old of Object.values(cartTabs)) if (!tab || old !== tab.id) await chrome.tabs.remove(old).catch(() => {});
+  if (Object.keys(cartTabs).length) await chrome.storage.session.remove("cartTabs");
+  if (!tab) {
+    if (id) await chrome.tabs.remove(id).catch(() => {}); // the old cart tab is in another window
+    tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId, index: 10000 });
+    await chrome.storage.session.set({ cartTab: tab.id });
+  }
   return tab;
 }
 // Runs INSIDE a product page: set the quantity and click "Add to cart". Never anything that buys.

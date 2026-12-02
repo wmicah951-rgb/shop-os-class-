@@ -18,8 +18,9 @@ window.addEventListener("message", e => {
     return;
   }
   if (e.source !== window || !e.data || e.data.type !== "SHOPOS_LOOKUP") return;
-  const { ticket, vehicle, queries, requestId, storeGroup, allStores } = e.data;
-  chrome.runtime.sendMessage({ type: "LOOKUP", ticket, vehicle, queries, requestId, storeGroup: storeGroup === "local" || storeGroup === "online" ? storeGroup : "", allStores: allStores === true });
+  const { ticket, vehicle, queries, requestId, storeGroup, allStores, storeIds } = e.data;
+  chrome.runtime.sendMessage({ type: "LOOKUP", ticket, vehicle, queries, requestId, storeGroup: storeGroup === "local" || storeGroup === "online" ? storeGroup : "", allStores: allStores === true,
+    storeIds: Array.isArray(storeIds) ? storeIds.slice(0, 8).map(String).filter(s => /^[a-z]{2,20}$/.test(s)) : null });
 });
 
 chrome.runtime.onMessage.addListener(msg => {

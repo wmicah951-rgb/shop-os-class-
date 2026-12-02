@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612021000">
+<meta name="app-version" content="202612021200">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1693,7 +1693,12 @@ window.addEventListener("message", e => {
   if (e.data.ticket === "STORECHECK"){ storeCheckResult(e.data); return; }
   const cc = S.cart && S.cart[e.data.ticket];
   if (cc && e.data.requestId === cc.requestId){
-    if (e.data.type === "SHOPOS_PROGRESS"){ cc.status = e.data.text; refreshTicket(); return; }
+    if (cc.phase === "one" && e.data.type === "SHOPOS_PARTIAL"){ const r = e.data.result; if (r) cc.status = `Checked ${r.store} (${(r.items || []).length} listings)… still checking.`; refreshTicket(); return; }
+    if (cc.phase === "one" && e.data.type === "SHOPOS_RESULTS"){
+      if (e.data.error){ cc.running = false; cc.error = true; cc.items = []; cc.status = "Parts Finder: " + e.data.error; refreshTicket(); return; }
+      oneCartDone(e.data.ticket, cc, e.data.results || []); return;
+    }
+    if (e.data.type === "SHOPOS_PROGRESS"){ cc.status = (cc.prefix || "") + e.data.text; refreshTicket(); return; }
     if (e.data.type === "SHOPOS_CART"){
       cc.running = false; cc.items = e.data.items || []; cc.error = !!e.data.error || cc.items.some(i => !i.ok);
       const okN = cc.items.filter(i => i.ok).length;
@@ -1710,6 +1715,7 @@ window.addEventListener("message", e => {
       if (changed.length){ cc.error = true; logEvent(t, "Parts Finder", `Store price changed when adding to the cart: ${changed.join("; ")}.${fixedPrices ? " Updated the estimate to match." : " The estimate the customer saw is unchanged; check before ordering."}`); }
       if (fixedPrices) reprice(t);
       cc.status = e.data.error ? "Parts Finder: " + e.data.error : `${okN} of ${cc.items.length} in the ${cc.store} cart.${changed.length ? (fixedPrices ? " The store's price changed, so the estimate was updated to match." : " The store's price changed since the estimate was sent: check it before you order.") : ""} ${e.data.cartPage ? `The ${cc.store} cart page is open in one tab with everything in it` : "The store tab is open"}: check the cart and check out yourself, then click "Mark ordered".`;
+      if (cc.prefix && !e.data.error) cc.status = cc.prefix + cc.status;
       if (okN) logEvent(t, "Parts Finder", `Added ${okN} part${okN === 1 ? "" : "s"} to the ${cc.store} cart (not ordered yet).`);
       refreshTicket(); return;
     }
@@ -1899,19 +1905,84 @@ function storeBuckets(items){
 function cartBar(t, buckets, canMark){
   if (!buckets.length) return "";
   const c = S.cart[t];
-  return `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">${buckets.map(bk => `<div class="matchrow" style="flex-wrap:wrap"><b style="flex:1;min-width:0">${esc(bk.store)}</b><span class="small muted">${bk.items.length} part${bk.items.length === 1 ? "" : "s"}: ${esc(bk.items.map(i => i.name.slice(0, 40)).join(", "))}</span>
+  return `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">${!canMark && buckets.length > 1 && extReady() ? oneCartRow(t, buckets) : ""}${buckets.map(bk => `<div class="matchrow" style="flex-wrap:wrap"><b style="flex:1;min-width:0">${esc(bk.store)}</b><span class="small muted">${bk.items.length} part${bk.items.length === 1 ? "" : "s"}: ${esc(bk.items.map(i => i.name.slice(0, 40)).join(", "))}</span>
       ${extReady() ? `<button class="btn sm primary" data-act="cart" data-store="${esc(bk.store)}" ${c && c.running ? "disabled" : ""}>🛒 Add ${bk.items.length > 1 ? "all " + bk.items.length : "it"} to ${esc(bk.store)} cart</button>` : bk.items.map(i => `<a class="btn sm" href="${esc(i.url)}" target="_blank" rel="noopener">Open ${esc(i.name.slice(0, 20))} ↗</a>`).join("")}
       ${canMark ? `<button class="btn sm" data-act="mark-ordered" data-store="${esc(bk.store)}">Mark ${bk.items.length > 1 ? "all " + bk.items.length : "it"} ordered</button>` : ""}</div>`).join("")}
     ${c && (c.running || c.items) ? `<div class="banner small${c.running ? "" : c.error ? " warn" : " ok"}">${c.running ? '<span class="dots"><i></i><i></i><i></i></span>' : icon(c.error ? "info" : "check")}<span>${esc(c.status || "")}${(c.items || []).map(i => `<br>${i.ok ? "✓" : "•"} ${esc(i.name.slice(0, 50))}: ${esc(i.note || "")}`).join("")}</span></div>` : ""}
   </div>`;
 }
-function fillCart(t, store, items){
+function fillCart(t, store, items, prefix = ""){
   if (!extReady() || !items.length) return;
   const requestId = "cart" + Math.random().toString(36).slice(2);
-  S.cart[t] = { running: true, requestId, store, sent: items.map(i => ({ url: i.url, unit_price: Number(i.unit_price) || 0 })), status: `Adding ${items.length} part${items.length === 1 ? "" : "s"} to the ${store} cart in a background tab… nothing is bought.` };
+  S.cart[t] = { running: true, requestId, store, prefix, sent: items.map(i => ({ url: i.url, unit_price: Number(i.unit_price) || 0 })), status: `${prefix}Adding ${items.length} part${items.length === 1 ? "" : "s"} to the ${store} cart in a background tab… nothing is bought.` };
   window.postMessage({ type: "SHOPOS_CART_FILL", ticket: t, vehicle: (findJob(t) || {}).vehicle || "", store, items: items.map(i => ({ url: i.url, qty: i.qty, name: i.name })), requestId }, location.origin);
   setTimeout(() => { const c = S.cart[t]; if (c && c.requestId === requestId && c.running){ c.running = false; c.error = true; c.status = "The Parts Finder didn't answer. Check the store tab, or open the parts by hand."; refreshTicket(); } }, 120000);
   refreshTicket();
+}
+/* ── "Put all parts in one cart": a store's cart only holds that store's items, so when the order list spans stores,
+   look every part up at those stores, pick the one that carries all of them, switch the estimate lines to it
+   (switched lines need a fit check again), then fill that one cart. ── */
+// stores the Parts Finder can search, matched by web address (hand-added and pasted-link parts carry no store name)
+const ONE_CART = [["revzilla", "RevZilla", "revzilla.com"], ["ebay", "eBay Motors", "ebay.com"], ["partzilla", "Partzilla (OEM)", "partzilla.com"], ["amazon", "Amazon", "amazon.com"],
+  ["rmatv", "Rocky Mountain ATV/MC", "rockymountainatvmc.com"], ["motosport", "MotoSport", "motosport.com"], ["cyclegear", "Cycle Gear", "cyclegear.com"], ["denniskirk", "Dennis Kirk", "denniskirk.com"]].map(([id, name, host]) => ({ id, name, host }));
+const oneCartStoreOf = url => { const h = hostOf(url || ""); return ONE_CART.find(s => h === s.host || h.endsWith("." + s.host)) || null; };
+const extAtLeast = v => { const have = (document.documentElement.dataset.shoposExtVersion || "0").split(".").map(Number), want = v.split(".").map(Number); for (let i = 0; i < 3; i++) if ((have[i] || 0) !== want[i]) return (have[i] || 0) > want[i]; return true; };
+const oneCartQuery = (c, vehicle) => c.query && !/^link:/.test(c.query) ? c.query : `${vehicle} ${cleanListingName(c.name).split(/\s+/).slice(0, 6).join(" ")}`;
+function oneCartRow(t, buckets){
+  const f = getFlow(t), n = buckets.reduce((s, b) => s + b.items.length, 0), c = S.cart[t];
+  const names = [...new Set(buckets.flatMap(b => b.items.map(i => (oneCartStoreOf(i.url) || {}).name)).filter(Boolean))];
+  if (!editable(f) || !names.length) return "";
+  if (!extAtLeast("1.6.7")) return `<div class="small muted">${n} parts from ${buckets.length} stores. Reload the Shop-OS Parts Finder extension (version 1.6.7) to put them all in one cart.</div>`;
+  return `<div class="matchrow" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><b>${n} parts from ${buckets.length} stores</b> <span class="small muted">· one cart holds one store's parts, so Shop-OS checks ${esc(names.join(" and "))} for every part and uses the store that has all of them</span></span><button class="btn sm primary" data-act="one-cart" ${c && c.running ? "disabled" : ""}>🛒 Put all ${n} parts in one cart</button></div>`;
+}
+function oneCart(t){
+  const f = getFlow(t), job = findJob(t) || { vehicle: "" };
+  if (!editable(f) || !extReady()) return;
+  const custom = (f.lines.custom || []).filter(c => c.url);
+  const count = {}; for (const c of custom){ const s = oneCartStoreOf(c.url); if (s) count[s.name] = (count[s.name] || 0) + 1; }
+  const stores = Object.keys(count).sort((a, b) => count[b] - count[a]);
+  if (!stores.length) return;
+  const queries = [...new Set(custom.map(c => oneCartQuery(c, job.vehicle)))].slice(0, 4);
+  const requestId = "one" + Math.random().toString(36).slice(2);
+  S.cart[t] = { running: true, phase: "one", requestId, stores, store: stores[0], status: `Checking ${stores.join(" and ")} for all ${custom.length} parts, to find one store that has every part… nothing is bought.` };
+  window.postMessage({ type: "SHOPOS_LOOKUP", ticket: t, vehicle: job.vehicle, queries, requestId, storeIds: stores.map(s => ONE_CART.find(x => x.name === s).id) }, location.origin);
+  setTimeout(() => { const c = S.cart[t]; if (c && c.requestId === requestId && c.running){ c.running = false; c.error = true; c.items = []; c.status = "The Parts Finder didn't answer in time. Try again, or use each store's own button."; refreshTicket(); } }, 150000);
+  refreshTicket();
+}
+function oneCartDone(t, cc, results){
+  const f = getFlow(t), job = findJob(t) || { vehicle: "" }, w = (S.web[t] = S.web[t] || {});
+  const key = r => r.query + "|" + r.store, got = new Set(results.map(key));
+  w.results = [...(w.results || []).filter(r => !got.has(key(r))), ...results];
+  const groups = partGroups(t), custom = (f.lines.custom || []).filter(c => c.url);
+  const plans = cc.stores.map(store => {
+    const rows = custom.map(c => {
+      if ((oneCartStoreOf(c.url) || {}).name === store) return { c, keep: true };
+      const g = groups.find(g => g.query === oneCartQuery(c, job.vehicle));
+      const o = g && g.options.filter(o => o.store === store && o.conf >= 45 && o.price > 0 && o.url).sort((a, b) => b.conf - a.conf || a.price - b.price)[0];
+      return { c, o };
+    });
+    const have = rows.filter(r => r.keep || r.o).length, swaps = rows.filter(r => r.o).length;
+    const total = rows.reduce((s, r) => s + (r.keep ? r.c.unit_price : r.o ? r.o.price : 0) * r.c.qty, 0);
+    return { store, rows, have, swaps, total };
+  }).sort((a, b) => b.have - a.have || a.swaps - b.swaps || a.total - b.total);
+  const best = plans[0];
+  cc.running = false; cc.items = [];
+  if (!best || best.have < custom.length){
+    cc.error = true;
+    cc.status = `No single store has all ${custom.length} parts. ` + plans.map(p => { const miss = p.rows.filter(r => !r.keep && !r.o).map(r => cleanListingName(r.c.name).slice(0, 32)); return `${p.store} has ${p.have} of ${custom.length}${miss.length ? " (no good match for " + miss.join(", ") + ")" : ""}`; }).join("; ") + ". Nothing was changed: use each store's own button.";
+    logEvent(t, "Parts Finder", cc.status); persist(); refreshTicket(); return;
+  }
+  const swaps = [];
+  for (const r of best.rows) if (r.o){
+    const q = oneCartQuery(r.c, job.vehicle), was = `${r.c.store || (oneCartStoreOf(r.c.url) || {}).name || "store"} ${money(r.c.unit_price)}`;
+    Object.assign(r.c, { name: r.o.name, unit_price: r.o.price, url: r.o.url, store: r.o.store, query: q, conf: r.o.conf, level: r.o.level, reasons: r.o.reasons, suggested: true, pn: r.o.pn || "", pnStores: r.o.pnStores || 0, speed: r.o.speed || null, fromLink: false });
+    swaps.push(`${cleanListingName(r.o.name).slice(0, 40)} (${was} → ${money(r.o.price)})`);
+  }
+  if (swaps.length){ f.touched = true; reprice(t); logEvent(t, "Parts Finder", `Put all parts in one ${best.store} cart. Switched: ${swaps.join("; ")}. Switched parts need a fit check (✓ Fits).`); }
+  for (const c of custom) if (!c.store) c.store = best.store;   // a hand-added part at this store: name the store
+  persist();
+  const bk = storeBuckets(custom.map(c => ({ name: c.name, qty: c.qty, url: c.url, store: best.store, unit_price: c.unit_price }))).find(b => b.store === best.store);
+  fillCart(t, best.store, bk ? bk.items : [], `${best.store} has all ${custom.length} parts${swaps.length ? `, so the estimate now uses ${best.store} for: ${swaps.join("; ")} (check fit)` : ""}. `);
 }
 function pWork(t, f){
   if (!["approved", "in_progress", "complete", "invoiced", "paid"].includes(f.stage)) return `<div class="lockbox">${icon("lock", 22)}<b style="color:var(--fg)">Work starts after the customer approves the estimate</b><span>Estimate → customer approval → <b>work</b> → invoice → payment. This job is at <b>${esc(STAGE_LABEL[f.stage])}</b>.</span></div>`;
@@ -2118,6 +2189,7 @@ function onTicketClick(e){
     f.lines.parts.push({ part_id: id, qty }); f.edited = true; logEvent(t, "You", `Added ${qty} × ${it ? it.name : "part"} to the estimate.`);
     paintPanel(t); reprice(t); return;
   }
+  if (act === "one-cart"){ oneCart(t); return; }
   if (act === "cart"){
     const store = b.dataset.store;
     const items = f.sent && ["approved", "in_progress"].includes(f.stage)
