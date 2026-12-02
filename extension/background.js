@@ -458,7 +458,8 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
     try {
       const [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: cartPageHas, args: [out.map(o => o.name)] });
       if (Array.isArray(found) && found.some(Boolean)) out.forEach((o, k) => { if (o.ok && !found[k]) { o.ok = false; o.note = "Not in the cart after adding: open the part's page and add it by hand"; } else if (o.ok) o.inCart = true; });
-      else if (Array.isArray(found)) out.forEach(o => { if (o.ok && o.confirmed === false) { o.ok = false; o.note = "The store didn't confirm it and the cart looks empty: add it by hand"; } });
+      // the cart page shows none of the parts: the store did not take the clicks (never report a part as added on a hunch)
+      else if (Array.isArray(found)) out.forEach(o => { if (o.ok) { o.ok = false; o.note = "Not in the store's cart after adding (the store didn't take it): open the part's page and add it by hand"; } });
     } catch {}
   } else out.forEach(o => { if (o.ok && o.confirmed === false) o.note = "Clicked Add to cart, but the store didn't confirm it: check the cart"; });
   await chrome.tabs.update(tab.id, { active: true });
