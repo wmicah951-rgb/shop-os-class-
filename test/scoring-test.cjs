@@ -43,6 +43,9 @@ const T = [
   ["New Genuine Honda Air Filter Cleaner Element Rancher Fourtrax 350 400 TRX #K136 (For: More than one vehicle)", "2019 Honda FourTrax Rancher 420 air filter element", "2019 Honda FourTrax Rancher 420", 0, "low"],
   ["Air Filter Honda TRX420 Rancher 420 2007-2024 (For: 2019 Honda FourTrax Rancher)", "2019 Honda FourTrax Rancher 420 air filter", "2019 Honda FourTrax Rancher 420", 0, "high"],
   ["4 Oil Filters fits Honda TRX420FE/FPE TRX420FM/FPM Rancher 420 (For: 2019 Honda)", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "medium"],
+  ["Honda OEM Oil Change Kit for 2016-2023 Honda Pioneer 1000 with 10W-40 Oil", "2019 Honda FourTrax Rancher 420 engine oil 10W-40", "2019 Honda FourTrax Rancher 420", 0, "low"],
+  ["Honda 15412-MGS-D21 Genuine OEM Oil Filter Element 2012-2019 Pioneer 1000 1000-5 Tallon", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "low"],
+  ["Oil Filter for Honda TRX420 Rancher 420 2007-2024", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "high"],
   ["Ninja 400 chain and sprocket kit 2018-2023", "2019 Kawasaki Ninja 650 chain and sprocket kit", "2019 Kawasaki Ninja 650", 0, "low"],
 ];
 

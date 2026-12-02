@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612020300">
+<meta name="app-version" content="202612020400">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1293,6 +1293,7 @@ function paintTotals(t){
 /* ── Special-order parts found online (Shop-OS Parts Finder extension) ── */
 const extReady = () => document.documentElement.dataset.shoposExt === "1";
 const STOPWORDS = new Set(["the", "and", "for", "with", "an", "of", "to", "in", "on", "kit", "set", "oem", "new", "motorcycle", "replacement", "part", "parts"]);
+const DISPLACEMENTS = new Set([50,65,70,80,85,90,100,110,115,125,150,200,230,250,280,300,350,390,400,420,425,450,500,520,525,550,570,600,650,660,680,686,690,700,750,800,850,883,890,900,950,1000,1050,1100,1200,1250,1290,1300,1340,1500,1600,1700,1800,1868]);
 const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(w => w.length > 1);
 const isYear = w => /^(19|20)\d\d$/.test(w);
 const partWordsOf = (query, vehicle) => { const v = new Set(words(vehicle)); return words(query).filter(w => !v.has(w) && !isYear(w)); };
@@ -1346,6 +1347,11 @@ function confidenceOf(name, query, vehicle, rank){
     const brand = lw.find(x => MAKES.has(x) && x !== make && !(make === "harley" && x === "davidson"));
     if (brand) other = brand;
   }
+  // the listing names a different engine size anywhere (e.g. "Honda Pioneer 1000" for a Rancher 420): a different model
+  if (numWords.length && !numHit.length && !other){
+    const sz = lw.find((x, k) => /^\d{3,4}$/.test(x) && !isYear(x) && DISPLACEMENTS.has(Number(x)) && !/^(chain|pitch|links?|x|mm)$/.test(lw[k + 1] || "") && !/^(chain|pitch)$/.test(lw[k - 1] || ""));
+    if (sz) other = sz + "cc";
+  }
   // a different engine size for the same bike family (F 650 GS vs R 1250 GS, Sportster 1200 vs 883) = a different model
   if (numWords.length && !numHit.length && !other){
     const bad = lw.find((x, k) => {
@@ -1380,7 +1386,6 @@ function cleanListingName(n){
 }
 /* ── Part numbers: pull them out of listings, link aliases (a listing that shows "CR9EIX" and "3521" proves they're the same part),
       and count how many different stores list the same part. ── */
-const DISPLACEMENTS = new Set([50,65,70,80,85,90,100,110,115,125,150,200,230,250,280,300,350,390,400,420,425,450,500,520,525,550,570,600,650,660,680,686,690,700,750,800,850,883,890,900,950,1000,1050,1100,1200,1250,1290,1300,1340,1500,1600,1700,1800,1868]);
 function pnTokens(text, vehicle){
   const veh = new Set(words(vehicle));
   return [...new Set(String(text || "").split(/[\s,()\[\]\/|:;"]+/).map(x => x.replace(/^[#(]+|[).,!]+$/g, "")).filter(x => {
