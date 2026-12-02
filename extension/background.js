@@ -403,15 +403,53 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
       if (r.needsChoice || r.blocked) break;
       if (!r.ok) await sleep(1500);
     }
+    // wait for the store to confirm; a "pick your bike / add to cart anyway" drawer (RevZilla) is answered with "anyway",
+    // because Shop-OS already matched the part to the job's bike and a person checks fit on the ticket
+    if (r.ok && !r.already) {
+      try { const [{ result: c }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: confirmCart, args: [r.cartCount == null ? -1 : r.cartCount] }); if (c) { r.confirmed = c.confirmed; if (c.anyway) r.note = "Added to cart (the store asked for a bike; added it anyway, fit is checked in Shop-OS)"; } } catch {}
+      await sleep(1000); // let the store save the cart before the next page loads
+    }
     out.push({ name: it.name, url: it.url, ...r });
     if (r.needsChoice || r.blocked) break; // leave that page open for the person
-    if (r.ok && !r.already) await sleep(1500); // let the store save the cart before the next page loads
   }
   // finish on the store's cart page, so the person sees every part together and checks out themselves
   const stuck = out.some(r => r.needsChoice || r.blocked), cartUrl = cartPageFor(host);
-  if (!stuck && cartUrl && out.some(r => r.ok)) { await navigate(tab.id, cartUrl).catch(() => {}); await waitComplete(tab.id, 20000).catch(() => {}); }
+  if (!stuck && cartUrl && out.some(r => r.ok)) {
+    await navigate(tab.id, cartUrl).catch(() => {}); await waitComplete(tab.id, 20000).catch(() => {}); await sleep(2000);
+    // check every part really is in the cart: a click the store ignored must not show as "added"
+    try {
+      const [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: cartPageHas, args: [out.map(o => o.name)] });
+      if (Array.isArray(found) && found.some(Boolean)) out.forEach((o, k) => { if (o.ok && !found[k]) { o.ok = false; o.note = "Not in the cart after adding: open the part's page and add it by hand"; } else if (o.ok) o.inCart = true; });
+      else if (Array.isArray(found)) out.forEach(o => { if (o.ok && o.confirmed === false) { o.ok = false; o.note = "The store didn't confirm it and the cart looks empty: add it by hand"; } });
+    } catch {}
+  } else out.forEach(o => { if (o.ok && o.confirmed === false) o.note = "Clicked Add to cart, but the store didn't confirm it: check the cart"; });
   await chrome.tabs.update(tab.id, { active: true });
   chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_CART", requestId, ticket, store, items: out, opened: true, cartPage: !stuck && !!cartUrl });
+}
+// Runs INSIDE the product page right after "Add to cart" was clicked: waits up to 8 s for the store's confirmation.
+// If the store asks to pick a vehicle first, it clicks "Add to cart anyway". It never clicks checkout / buy.
+async function confirmCart(countBefore) {
+  const NEVER = /buy (it )?now|checkout|check out|place order|pay now|1-click|one-click/i;
+  const visible = el => !!(el.offsetParent || el.getClientRects().length) && !el.disabled;
+  const count = () => { for (const el of document.querySelectorAll('a[href*="cart" i], [class*="cart" i][class*="count" i], [aria-label*="cart" i]')) { const m = /(\d+)/.exec((el.getAttribute("aria-label") || "") + " " + (el.innerText || "")); if (m && visible(el)) return Number(m[1]); } return -1; };
+  let anyway = false;
+  for (let i = 0; i < 16; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    if (!anyway) {
+      const b = [...document.querySelectorAll("button, a")].filter(visible).find(x => { const t = (x.innerText || x.getAttribute("aria-label") || "").trim(); return /^(add to (cart|bag) anyway|add anyway|continue (to|with) add|yes,? add to cart)$/i.test(t) && !NEVER.test(t); });
+      if (b) { b.click(); anyway = true; continue; }
+    }
+    const text = (document.body ? document.body.innerText : "").slice(0, 20000);
+    if (/\b(\d+ )?items? added to (your )?(cart|bag)|added to (your )?(cart|bag)|in your cart now|cart subtotal/i.test(text)) return { confirmed: true, anyway };
+    const c = count(); if (countBefore >= 0 && c > countBefore) return { confirmed: true, anyway };
+  }
+  return { confirmed: false, anyway };
+}
+// Runs INSIDE the store's cart page: is each part on it? (most of the listing's words appear in the cart)
+function cartPageHas(names) {
+  const text = (document.body ? document.body.innerText : "").toLowerCase();
+  const words = s => [...new Set(String(s).toLowerCase().replace(/\(for:[^)]*\)/g, " ").split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^(for|the|and|with|new|fits|oem)$/.test(w)))];
+  return names.map(n => { const ws = words(n).slice(0, 10); if (!ws.length) return false; const hit = ws.filter(w => text.includes(w)).length; return hit >= Math.max(2, Math.ceil(ws.length * 0.7)); });
 }
 // The store's own cart page (a person reviews and checks out there). Stores not listed stay on the last product page.
 function cartPageFor(host) {
@@ -462,6 +500,8 @@ function addToCart(qty) {
     else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, String(qty));
     q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  let cartCount = -1;   // the cart badge before the click, so the next step can see it go up
+  for (const el of document.querySelectorAll('a[href*="cart" i], [class*="cart" i][class*="count" i], [aria-label*="cart" i]')) { const m = /(\d+)/.exec((el.getAttribute("aria-label") || "") + " " + (el.innerText || "")); if (m && visible(el)) { cartCount = Number(m[1]); break; } }
   btn.click();
-  return { ok: true, price, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
+  return { ok: true, price, cartCount, note: qty > 1 && !q ? `Added 1: set the quantity to ${qty} in the cart` : "Added to cart" };
 }

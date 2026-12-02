@@ -37,7 +37,7 @@ The search runs in two steps:
 
 If a store changes its search address and the page comes back "not found", the extension types the search into the store's own search box instead.
 
-After updating the files, open `chrome://extensions` and click the reload arrow on **Shop-OS Parts Finder** (version 1.6.4).
+After updating the files, open `chrome://extensions` and click the reload arrow on **Shop-OS Parts Finder** (version 1.6.5).
 
 Store pages change their layout over time. If a store stops returning results, its tab still opens in the job's group so you can read the price yourself.
 
