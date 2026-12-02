@@ -433,10 +433,11 @@ async function confirmCart(countBefore) {
   const visible = el => !!(el.offsetParent || el.getClientRects().length) && !el.disabled;
   const count = () => { for (const el of document.querySelectorAll('a[href*="cart" i], [class*="cart" i][class*="count" i], [aria-label*="cart" i]')) { const m = /(\d+)/.exec((el.getAttribute("aria-label") || "") + " " + (el.innerText || "")); if (m && visible(el)) return Number(m[1]); } return -1; };
   let anyway = false;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 500));
     if (!anyway) {
-      const b = [...document.querySelectorAll("button, a")].filter(visible).find(x => { const t = (x.innerText || x.getAttribute("aria-label") || "").trim(); return /^(add to (cart|bag) anyway|add anyway|continue (to|with) add|yes,? add to cart)$/i.test(t) && !NEVER.test(t); });
+      // RevZilla's "ADD TO CART ANYWAY" is a <span class="ui-button">, so look at button-like spans/divs too (exact text only)
+      const b = [...document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"], span, div')].filter(visible).find(x => { const t = (x.innerText || x.value || x.getAttribute("aria-label") || "").trim(); return t.length < 40 && /^(add to (cart|bag) anyway|add anyway|continue (to|with) add|yes,? add to cart)$/i.test(t) && !NEVER.test(t); });
       if (b) { b.click(); anyway = true; continue; }
     }
     const text = (document.body ? document.body.innerText : "").slice(0, 20000);
@@ -473,7 +474,7 @@ function addToCart(qty) {
   if (/captcha|are you a robot|not a robot|verify you are human|access denied|press & hold/.test(text)) return { ok: false, blocked: true, note: "The store showed a robot check" };
   const NEVER = /buy (it )?now|checkout|check out|place order|pay now|1-click|one-click|express|subscribe/i;
   const visible = el => !!(el.offsetParent || el.getClientRects().length) && !el.disabled && el.getAttribute("aria-disabled") !== "true";
-  const btns = [...document.querySelectorAll('button, input[type="submit"], a[role="button"], [data-testid*="add-to-cart" i], [id*="add-to-cart" i], [id*="addtocart" i]')]
+  const btns = [...document.querySelectorAll('button, input[type="submit"], a[role="button"], [role="button"], span[class*="button" i], div[class*="button" i], [data-testid*="add-to-cart" i], [id*="add-to-cart" i], [id*="addtocart" i]')]
     .filter(visible).filter(b => { const t = (b.innerText || b.value || b.getAttribute("aria-label") || "").trim(); return /add to (cart|bag|basket)|add for pickup|add for delivery/i.test(t) && !NEVER.test(t) && t.length < 60; });
   const btn = btns[0];
   // the price the store shows right now, so Shop-OS can catch a price change since the search
