@@ -40,6 +40,9 @@ const T = [
   ["Spark Plug Kawasaki KX250F 2011-2016", "2014 Yamaha YZ250F spark plug", "2014 Yamaha YZ250F", 0, "low"],
   ["Spark Plug for 2014-2016 Kawasaki KX250F Honda CRF250R Yamaha YZ250F", "2014 Yamaha YZ250F spark plug", "2014 Yamaha YZ250F", 0, "high"],
   ["Harley Davidson Sportster 1200 Custom fork seals 2004-2020", "2010 Harley-Davidson Sportster 883 fork seals", "2010 Harley-Davidson Sportster 883", 0, "low"],
+  ["New Genuine Honda Air Filter Cleaner Element Rancher Fourtrax 350 400 TRX #K136 (For: More than one vehicle)", "2019 Honda FourTrax Rancher 420 air filter element", "2019 Honda FourTrax Rancher 420", 0, "low"],
+  ["Air Filter Honda TRX420 Rancher 420 2007-2024 (For: 2019 Honda FourTrax Rancher)", "2019 Honda FourTrax Rancher 420 air filter", "2019 Honda FourTrax Rancher 420", 0, "high"],
+  ["4 Oil Filters fits Honda TRX420FE/FPE TRX420FM/FPM Rancher 420 (For: 2019 Honda)", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "medium"],
   ["Ninja 400 chain and sprocket kit 2018-2023", "2019 Kawasaki Ninja 650 chain and sprocket kit", "2019 Kawasaki Ninja 650", 0, "low"],
 ];
 

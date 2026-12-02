@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612020000">
+<meta name="app-version" content="202612020300">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -580,7 +580,7 @@ function setLines(f, args, source){
   f.lines = {
     labor_hours: Math.min(40, Math.max(0, Number(args.labor_hours) || 0)),
     mechanic_id: args.mechanic_id != null && args.mechanic_id !== "" ? Number(args.mechanic_id) : null,
-    parts: (args.parts || []).map(p => ({ part_id: Number(p.part_id), qty: Math.min(50, Math.max(1, Math.round(Number(p.qty) || 1))) })).filter(p => inv.some(x => x.id === p.part_id))
+    parts: (args.parts || []).map(p => ({ part_id: Number(p.part_id), qty: Math.min(50, Math.max(1, Math.round(Number(p.qty) || 1))) })).filter(p => inv.some(x => x.id === p.part_id) && !(/^agent/.test(source || "") && (f.replacedShelf || []).includes(p.part_id)))
   };
   f.lines.custom = keepCustom; f.lines.fees = keepFees; f.lines.discount = keepDisc; f.lines.labor_rate = keepRate ?? null;
   f.source = source; f.touched = true;
@@ -859,9 +859,9 @@ const aiFillOn = () => lsGet("shopos-ai-fill") !== "off";
 function agentToFlow(s, t, events){
   const f = getFlow(t);
   const c = captureEstimate(s, events);
-  if (c && editable(f) && !hasLines(f) && aiFillOn()){
+  if (c && editable(f) && aiFillOn() && (!hasLines(f) || (/^agent/.test(f.source || "") && !f.edited))){
     setLines(f, c.args, "agent"); f.priced = c.result;
-    logEvent(t, "Agent", `Diagnosed the job and priced it at ${money(c.result.total)}. Filled in the estimate.`);
+    logEvent(t, "Agent", `Priced the job at ${money(c.result.total)} and filled in the estimate (you can edit every line).`);
   } else if (c){
     logEvent(t, "Agent", `Priced an option at ${money(c.result.total)} (not applied; use "Load agent's price" to apply it${aiFillOn() ? "" : ", or turn on AI fill"}).`);
   }
@@ -976,7 +976,7 @@ const VEHICLE_DATA = {
   },
   "ATV": {
     "Polaris": ["Sportsman 570", "Sportsman 850", "Sportsman XP 1000", "Scrambler XP 1000"],
-    "Honda": ["FourTrax Rancher", "Foreman", "Rubicon", "TRX450R"],
+    "Honda": ["FourTrax Rancher 420", "FourTrax Foreman 520", "FourTrax Foreman Rubicon 520", "FourTrax Recon 250", "FourTrax Rincon 680", "TRX450R"],
     "Yamaha": ["Grizzly 700", "Kodiak 700", "Raptor 700R", "YFZ450R"],
     "Can-Am": ["Outlander 650", "Outlander 1000R", "Renegade 1000R"],
     "Kawasaki": ["Brute Force 750", "KFX 450R"],
@@ -1074,7 +1074,8 @@ function wireNewForm(nf){
     if (!make){ sel.innerHTML = `<option value="">Pick a make first</option>`; showOther(false); return; }
     const draw = (official, loading) => {
       const seen = new Set(curated.map(m => m.toLowerCase()));
-      const extra = official.filter(m => !seen.has(m.toLowerCase()));
+      const CARS = /^(accord|civic|cr-v|hr-v|fit|insight|odyssey|passport|pilot|ridgeline|clarity|element|prelude|s2000|camry|corolla|tacoma|tundra|f-?150|silverado|wrangler|outback|forester|mustang|explorer|elantra|sonata|altima|sentra|rogue)\b/i;
+      const extra = official.filter(m => !seen.has(m.toLowerCase()) && !CARS.test(m));
       sel.innerHTML = `<option value="">${year ? "Model…" : "Model (pick the year for the full list)…"}</option>` +
         (curated.length ? `<optgroup label="Popular">${curated.map(m => `<option>${esc(m)}</option>`).join("")}</optgroup>` : "") +
         (extra.length ? `<optgroup label="All ${esc(year)} ${esc(make)} models (NHTSA)">${extra.map(m => `<option>${esc(m)}</option>`).join("")}</optgroup>` : "") +
@@ -1367,7 +1368,7 @@ function confidenceOf(name, query, vehicle, rank){
   if (other){ c = Math.min(c, 40); reasons.push(`names a different ${/cc$/.test(other) ? "engine size" : MAKES.has(other) && other !== make ? "brand" : cap(make) + " model"} (${other.length <= 10 ? other.toUpperCase() : cap(other)})`); }
   if (wrongYears) c = Math.min(c, 15);
   if (!modelHit.length && !wrongYears && !other){ c = Math.min(c, 64); reasons.push(`doesn't name the ${nameWords.map(modelName).join(" ") || "model"}: check fit`); }
-  if (/\b\d+[ -]?(pack|pk|pcs|piece)\b|\bset of \d+|\b(complete|change|service|maintenance|tune[- ]?up) kit\b|\bbundle\b|\blot of \d+/i.test(name) && !/kit|pack|set/i.test(query)){ c -= 10; reasons.push("multi-pack or kit, not a single part"); }
+  if (/\b\d+[ -]?(pack|pk|pcs|piece)\b|^\s*\(?\d+\)?\s*(x\s*)?[a-z -]{0,25}?(filters|plugs|pads|bulbs|gaskets)\b|\bpack of \d+|\bset of \d+|\b(complete|change|service|maintenance|tune[- ]?up) kit\b|\bbundle\b|\blot of \d+/i.test(name) && !/kit|pack|set/i.test(query)){ c = Math.min(c - 10, 64); reasons.push("multi-pack or kit, not a single part"); }
   c = Math.max(1, Math.min(99, c));
   return { conf: c, level: c >= 70 ? "high" : c >= 45 ? "medium" : "low", reasons };
 }
@@ -1379,7 +1380,7 @@ function cleanListingName(n){
 }
 /* ── Part numbers: pull them out of listings, link aliases (a listing that shows "CR9EIX" and "3521" proves they're the same part),
       and count how many different stores list the same part. ── */
-const DISPLACEMENTS = new Set([50,65,85,90,100,110,115,125,150,200,230,250,300,350,390,400,425,450,500,525,550,570,600,650,660,690,700,750,800,850,883,890,900,950,1000,1050,1100,1200,1250,1290,1300,1340,1500,1600,1700,1800,1868]);
+const DISPLACEMENTS = new Set([50,65,70,80,85,90,100,110,115,125,150,200,230,250,280,300,350,390,400,420,425,450,500,520,525,550,570,600,650,660,680,686,690,700,750,800,850,883,890,900,950,1000,1050,1100,1200,1250,1290,1300,1340,1500,1600,1700,1800,1868]);
 function pnTokens(text, vehicle){
   const veh = new Set(words(vehicle));
   return [...new Set(String(text || "").split(/[\s,()\[\]\/|:;"]+/).map(x => x.replace(/^[#(]+|[).,!]+$/g, "")).filter(x => {
@@ -1531,6 +1532,22 @@ function verifyQueries(t){
   return out;
 }
 const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
+/** When an exact-fit web part fills in for an item, drop the generic shelf part for the same item (e.g. "K&N Air Filter Universal"
+ *  for "air filter element") so it isn't counted twice. Parts whose shelf name names this bike's make are kept. */
+function replaceGenericShelf(t, f, g, best){
+  if (best.conf < 70) return null;
+  const inv = (S.shop && S.shop.inventory) || [], job = findJob(t) || { vehicle: "" }, make = (words(job.vehicle).filter(w => !isYear(w))[0] || "");
+  const want = new Set(partWordsOf(g.query, job.vehicle).filter(w => !STOPWORDS.has(w) && w.length > 2).map(w => w.replace(/s$/, "")));
+  const i = f.lines.parts.findIndex(p => { const it = inv.find(x => x.id === p.part_id); if (!it) return false;
+    const have = words(it.name).map(w => w.replace(/s$/, ""));
+    const overlap = [...want].filter(w => have.includes(w)).length;
+    return overlap >= Math.min(2, want.size) && !(make && have.includes(make) && !/universal|generic/i.test(it.name)); });
+  if (i < 0) return null;
+  const it = inv.find(x => x.id === f.lines.parts[i].part_id);
+  f.lines.parts.splice(i, 1); (f.replacedShelf = f.replacedShelf || []).push(it.id);
+  logEvent(t, "Parts Finder", `Replaced the generic shelf part ${it.name} with the exact-fit ${best.name} (${LEVEL_LABEL[best.level]} ${best.conf}%), so it isn't counted twice.`);
+  return it;
+}
 /** Fill in the best High/Medium match for each searched part as a "suggested · check fit" line. */
 function autoFill(t){
   const f = getFlow(t); if (!editable(f)) return 0;
@@ -1540,6 +1557,7 @@ function autoFill(t){
     const best = g.options[0];
     if (!best || best.conf < 45 || f.lines.custom.some(c => c.query === g.query)) continue;
     const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
+    const shelfHit = replaceGenericShelf(t, f, g, best);
     f.lines.custom.push({ name: best.name, qty: lk ? lk.qty : 1, unit_price: best.price, url: best.url, store: best.store, query: g.query, conf: best.conf, level: best.level, reasons: best.reasons, suggested: true, pn: best.pn || "", pnStores: best.pnStores || 0, speed: best.speed || null });
     logEvent(t, "Parts Finder", `Suggested ${best.name} at ${money(best.price)} from ${best.store} for “${g.part}” (${LEVEL_LABEL[best.level]} ${best.conf}%: ${best.reasons.join(", ")}). Needs a fit check.`);
     n++;
