@@ -444,7 +444,7 @@ async function fillCart({ ticket, vehicle, store, items, requestId }, appTab) {
     // wait for the store to confirm; a "pick your bike / add to cart anyway" drawer (RevZilla) is answered with "anyway",
     // because Shop-OS already matched the part to the job's bike and a person checks fit on the ticket
     if (r.ok && !r.already) {
-      try { const [{ result: c }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: confirmCart, args: [r.cartCount == null ? -1 : r.cartCount] }); if (c) { r.confirmed = c.confirmed; if (c.anyway) r.note = "Added to cart (the store asked for a bike; added it anyway, fit is checked in Shop-OS)"; } } catch {}
+      try { const [{ result: c }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: confirmCart, args: [r.cartCount == null ? -1 : r.cartCount] }); if (c) { r.confirmed = c.confirmed; if (c.anyway) r.note = "Added to cart (the store asked for a bike; added it anyway, fit is checked in Shop-OS)"; if (c.declined) r.note = "Added to cart (said no thanks to the store's protection plan)"; } } catch {}
       await sleep(1000); // let the store save the cart before the next page loads
     }
     out.push({ name: it.name, url: it.url, ...r });
@@ -471,7 +471,7 @@ async function confirmCart(countBefore) {
   const NEVER = /buy (it )?now|checkout|check out|place order|pay now|1-click|one-click/i;
   const visible = el => !!(el.offsetParent || el.getClientRects().length) && !el.disabled;
   const count = () => { for (const el of document.querySelectorAll('a[href*="cart" i], [class*="cart" i][class*="count" i], [aria-label*="cart" i]')) { const m = /(\d+)/.exec((el.getAttribute("aria-label") || "") + " " + (el.innerText || "")); if (m && visible(el)) return Number(m[1]); } return -1; };
-  let anyway = false;
+  let anyway = false, declined = false;
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 500));
     if (!anyway) {
@@ -479,11 +479,40 @@ async function confirmCart(countBefore) {
       const b = [...document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"], span, div')].filter(visible).find(x => { const t = (x.innerText || x.value || x.getAttribute("aria-label") || "").trim(); return t.length < 40 && /^(add to (cart|bag) anyway|add anyway|continue (to|with) add|yes,? add to cart)$/i.test(t) && !NEVER.test(t); });
       if (b) { b.click(); anyway = true; continue; }
     }
+    // A protection-plan / add-on offer that has to be answered before the part goes in the cart (eBay's "Additional
+    // service" pop-up lives in a shadow root). Pick the "no thanks" choice, then Proceed. Never choose a paid plan:
+    // if no decline choice can be found, leave it for a person.
+    if (!declined) {
+      const roots = [document]; (function collect(r) { for (const el of r.querySelectorAll("*")) if (el.shadowRoot) { roots.push(el.shadowRoot); collect(el.shadowRoot); } })(document);
+      const UPSELL = /protection plan|protect your purchase|additional service|accident protection|extended warranty|warranty plan|protection coverage/i;
+      const DECLINE = /no,? thanks|no thank you|decline|don't (want|need)|i'll get my own|without (a )?(protection|coverage|plan)|no (protection|coverage|plan)/i;
+      const scopes = [];
+      for (const r of roots) {
+        if (r === document) scopes.push(...[...document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]')].filter(visible));
+        else if (visible(r.host)) scopes.push(r);
+      }
+      for (const s of scopes) {
+        if (!UPSELL.test(s.textContent || "")) continue;
+        const labelOf = x => ((x.labels && x.labels[0] && x.labels[0].textContent) || (x.closest("label") || {}).textContent || (x.parentElement || {}).textContent || "").trim();
+        const no = [...s.querySelectorAll('input[type="radio"]')].find(x => x.value === "-1" || DECLINE.test(labelOf(x)));
+        const btnText = x => (x.innerText || x.value || x.getAttribute("aria-label") || "").trim();
+        const btns = [...s.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"], a')].filter(visible).filter(x => !NEVER.test(btnText(x)));
+        if (no) {
+          if (!no.checked) no.click();
+          const go = btns.find(x => /^(proceed|continue|confirm|done|add to (cart|bag))$/i.test(btnText(x)));
+          if (no.checked && go) { declined = true; go.click(); break; }
+        } else {
+          const skip = btns.find(x => /^(no,? thanks|no thank you|decline|skip|not now)$/i.test(btnText(x)));
+          if (skip) { declined = true; skip.click(); break; }
+        }
+      }
+      if (declined) continue;
+    }
     const text = (document.body ? document.body.innerText : "").slice(0, 20000);
-    if (/\b(\d+ )?items? added to (your )?(cart|bag)|added to (your )?(cart|bag)|in your cart now|cart subtotal/i.test(text)) return { confirmed: true, anyway };
-    const c = count(); if (countBefore >= 0 && c > countBefore) return { confirmed: true, anyway };
+    if (/\b(\d+ )?items? added to (your )?(cart|bag)|added to (your )?(cart|bag)|in your cart now|cart subtotal/i.test(text)) return { confirmed: true, anyway, declined };
+    const c = count(); if (countBefore >= 0 && c > countBefore) return { confirmed: true, anyway, declined };
   }
-  return { confirmed: false, anyway };
+  return { confirmed: false, anyway, declined };
 }
 // Runs INSIDE the store's cart page: is each part on it? (most of the listing's words appear in the cart)
 function cartPageHas(names) {
