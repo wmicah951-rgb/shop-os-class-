@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612020400">
+<meta name="app-version" content="202612020500">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -965,8 +965,8 @@ const VEHICLE_DATA = {
     "Aprilia": ["RS 660", "Tuono V4", "RSV4"]
   },
   "Dirt bike": {
-    "Honda": ["CRF250R", "CRF450R", "CRF250F", "CRF110F"],
-    "Yamaha": ["YZ250F", "YZ450F", "YZ125", "TT-R125"],
+    "Honda": ["CRF250R", "CRF450R", "CRF450RX", "CRF450X", "CRF450L", "CRF250L", "CRF250RX", "XR650L", "XR650R", "CRF250F", "CRF110F"],
+    "Yamaha": ["YZ250F", "YZ250FX", "YZ450F", "YZ450FX", "WR250F", "WR450F", "WR250R", "YZ125", "YZ250", "TT-R125"],
     "Kawasaki": ["KX250", "KX450", "KLX300", "KLX110"],
     "KTM": ["250 SX-F", "450 SX-F", "300 XC-W", "350 EXC-F"],
     "Husqvarna": ["FC 450", "TE 300", "FE 501"],
@@ -976,8 +976,8 @@ const VEHICLE_DATA = {
   },
   "ATV": {
     "Polaris": ["Sportsman 570", "Sportsman 850", "Sportsman XP 1000", "Scrambler XP 1000"],
-    "Honda": ["FourTrax Rancher 420", "FourTrax Foreman 520", "FourTrax Foreman Rubicon 520", "FourTrax Recon 250", "FourTrax Rincon 680", "TRX450R"],
-    "Yamaha": ["Grizzly 700", "Kodiak 700", "Raptor 700R", "YFZ450R"],
+    "Honda": ["FourTrax Rancher 420", "FourTrax Foreman 520", "FourTrax Foreman Rubicon 520", "FourTrax Recon 250", "FourTrax Rincon 680", "TRX450R", "TRX450ER", "Sportrax 400EX", "TRX400X", "TRX250X", "TRX90X"],
+    "Yamaha": ["Grizzly 700", "Kodiak 700", "Raptor 700R", "Raptor 700", "YFZ450R", "YFZ450", "YFZ450X", "Raptor 250", "Banshee 350"],
     "Can-Am": ["Outlander 650", "Outlander 1000R", "Renegade 1000R"],
     "Kawasaki": ["Brute Force 750", "KFX 450R"],
     "Suzuki": ["KingQuad 750", "KingQuad 500"],
@@ -1326,7 +1326,9 @@ function confidenceOf(name, query, vehicle, rank){
   const joins = new Set(lw.flatMap((x, i) => [x + (lw[i + 1] || ""), x + (lw[i + 1] || "") + (lw[i + 2] || "")]));
   // a model code like "yz250f" must not match a look-alike "yz250fx"; plain words may match plurals ("outlanders")
   const prefixOk = (x, m) => x.startsWith(m) && !(/\d/.test(m) && /^[a-z]/.test(x.slice(m.length)));
-  const hasWord = m => lw.some(x => x === m || (m.length >= 3 && prefixOk(x, m)) || (/^\d{3,4}$/.test(m) && new RegExp("^[a-z]*" + m + "[a-z]*$").test(x))) || (m.length >= 4 && /\d/.test(m) && /[a-z]/.test(m) && joins.has(m));
+  // "TRX400EX" vs "400EX", "YFZ450R" vs "450R": the same code with or without the letters-only family prefix
+  const sameCode = (a, b) => a.length > b.length && /\d/.test(b) && b.length >= 4 && a.endsWith(b) && /^[a-z]{1,4}$/.test(a.slice(0, a.length - b.length));
+  const hasWord = m => lw.some(x => x === m || (/\d/.test(m) && /[a-z]/.test(m) && (sameCode(x, m) || sameCode(m, x))) || (m.length >= 3 && prefixOk(x, m)) || (/^\d{3,4}$/.test(m) && new RegExp("^[a-z]*" + m + "[a-z]*$").test(x))) || (m.length >= 4 && /\d/.test(m) && /[a-z]/.test(m) && joins.has(m));
   const makeHit = !!make && hasWord(make);
   const numHit = numWords.filter(hasWord);
   const longModel = nameWords.filter(w => w.length >= 3 || /\d/.test(w));

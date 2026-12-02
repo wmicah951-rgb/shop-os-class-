@@ -46,6 +46,23 @@ const T = [
   ["Honda OEM Oil Change Kit for 2016-2023 Honda Pioneer 1000 with 10W-40 Oil", "2019 Honda FourTrax Rancher 420 engine oil 10W-40", "2019 Honda FourTrax Rancher 420", 0, "low"],
   ["Honda 15412-MGS-D21 Genuine OEM Oil Filter Element 2012-2019 Pioneer 1000 1000-5 Tallon", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "low"],
   ["Oil Filter for Honda TRX420 Rancher 420 2007-2024", "2019 Honda FourTrax Rancher 420 oil filter", "2019 Honda FourTrax Rancher 420", 0, "high"],
+  // look-alike models: same make, close names / engines, different parts
+  ["Air Filter Honda TRX400EX Sportrax 400EX 1999-2008", "2005 Honda Sportrax 400EX air filter", "2005 Honda Sportrax 400EX", 0, "high"],
+  ["Air Filter Honda 400EX 1999-2014", "2005 Honda TRX400EX air filter", "2005 Honda TRX400EX", 0, "high"],
+  ["Clutch Kit Honda TRX400X 2009-2014", "2005 Honda TRX400EX clutch kit", "2005 Honda TRX400EX", 0, "low"],
+  ["Rear Brake Pads Honda TRX450R 2004-2014", "2005 Honda TRX400EX rear brake pads", "2005 Honda TRX400EX", 0, "low"],
+  ["Rear Brake Pads Honda TRX450ER 2006-2014", "2010 Honda TRX450R rear brake pads", "2010 Honda TRX450R", 0, "low"],
+  ["Rear Brake Pads Honda TRX450R TRX450ER 2004-2014", "2010 Honda TRX450R rear brake pads", "2010 Honda TRX450R", 0, "high"],
+  ["Air Filter Yamaha YFZ450R 2009-2023", "2015 Yamaha YFZ450R air filter", "2015 Yamaha YFZ450R", 0, "high"],
+  ["Air Filter Yamaha YFZ450 2004-2013", "2015 Yamaha YFZ450R air filter", "2015 Yamaha YFZ450R", 0, "low"],
+  ["Air Filter Yamaha YFZ450X 2010-2011", "2015 Yamaha YFZ450R air filter", "2015 Yamaha YFZ450R", 0, "low"],
+  ["Air Filter Yamaha YFZ450R 2009-2023", "2008 Yamaha YFZ450 air filter", "2008 Yamaha YFZ450", 0, "low"],
+  ["Stator Yamaha Raptor 700R 2006-2019", "2015 Yamaha YFZ450R stator", "2015 Yamaha YFZ450R", 0, "low"],
+  ["Rear Shock Yamaha Raptor 700 700R 2006-2014", "2012 Yamaha Raptor 700R rear shock", "2012 Yamaha Raptor 700R", 0, "high"],
+  ["Oil Filter Honda CRF450R CRF450RX 2017-2023", "2019 Honda CRF450L oil filter", "2019 Honda CRF450L", 0, "low"],
+  ["Piston Kit Yamaha YZ450F 2018-2022", "2019 Yamaha WR450F piston kit", "2019 Yamaha WR450F", 0, "low"],
+  ["Piston Kit Yamaha YZ450F WR450F 2016-2019", "2019 Yamaha WR450F piston kit", "2019 Yamaha WR450F", 0, "high"],
+  ["Carburetor rebuild kit Honda XR650L 1993-2023", "2010 Honda XR650R carburetor rebuild kit", "2010 Honda XR650R", 0, "low"],
   ["Ninja 400 chain and sprocket kit 2018-2023", "2019 Kawasaki Ninja 650 chain and sprocket kit", "2019 Kawasaki Ninja 650", 0, "low"],
 ];
 
