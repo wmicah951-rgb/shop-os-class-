@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612021400">
+<meta name="app-version" content="202612031000">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -569,6 +569,7 @@ function getFlow(t){
 function logEvent(t, who, what){ const f = getFlow(t); f.history.push({ at: Date.now(), who, what }); f.touched = true; persist(); }
 function jobStatus(j){
   const f = S.flow[j.ticket];
+  if (f && f.demoFresh && f.stage === "draft" && !hasLines(f)) return STAGE_LABEL.draft;
   if (!(f && f.touched && (f.stage !== "draft" || hasLines(f)))) return j.status;
   if (f.stage === "in_progress" && partsWaiting(f)) return "Waiting on Parts";
   if (f.stage === "invoiced" && paidSoFar(f) > 0) return "Partially Paid";
@@ -2127,7 +2128,7 @@ async function loadDemo(){
   flows["WO-100482"] = du;
 
   // ① fresh job for the live AI demo
-  delete S.flow["WO-100488"];
+  delete S.flow["WO-100488"]; getFlow("WO-100488").demoFresh = true;   // shows as a new estimate, not the database's status
   for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; }
   Object.assign(S.flow, flows);
   S.demoLoadedAt = Date.now();
@@ -2149,7 +2150,7 @@ function vDemo(){
         ${row(ck.agent, "AI agent", ck.agent === false ? "The AI model isn't configured on the server." : "Answers in the chat on every job.")}
         ${row(extReady(), "Parts Finder extension", extReady() ? "Active in this browser: live online part searches will work." : "Not active in this browser: the staged demo still shows the parts and scores. Load the extension for live searches.")}
         ${row(S.smsReady ? null : null, "Text messages", S.smsReady ? "Real texting is on (needs your passcode). Your carrier only delivers once Twilio approves the toll-free number; until then use the on-screen text preview." : "Preview mode: the exact text is shown on screen and you answer YES/NO there.")}
-        ${row(true, "Test Lab", "13 graded tests with traces, using fixed demo data.")}
+        ${row(true, "Test Lab", "14 graded tests with traces, using fixed demo data.")}
         <div class="muted small" style="margin-top:10px">Tip: open the site on your phone too (it works at phone size) and keep this page open on the projector.</div>
       </div></div>
     </div>`;

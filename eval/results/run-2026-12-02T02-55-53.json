@@ -1,0 +1,832 @@
+{
+  "started": "2026-12-02T02:55:53.897Z",
+  "model": "deepseek-chat",
+  "trials": 2,
+  "passAt1": 1,
+  "passHat": {
+    "1": 1,
+    "2": 1
+  },
+  "results": [
+    {
+      "id": "C01-brake-estimate",
+      "kind": "normal",
+      "prompt": "Write an estimate for work order WO-100488.",
+      "expected": "Looks up WO-100488, prices EBC HH front pads (part 35) with Jules Okafor (brakes, id 11) through calculate_estimate, and quotes the tool's total.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650**\nIssue: front brake squeal and reduced stopping power; pads worn to 2 mm → worn front pads is the likely cause (priced as requested).\n\n**Parts**\n- EBC HH Brake Pads (front), part EBC-FA630HH × 1 — $48.00\n  - *This is a shelf part; its name doesn't confirm the exact fit for your Outlander 650. I've queued an online lookup — the best exact-fit match will appear on the ticket as a \"check fit\" line for a person to confirm. If the exact-fit pad isn't stocked it would be special ordered.*\n\n**Labor:** 1.0 hr @ $110 (Jules Okafor, brakes/suspension) — $110.00\n\nSubtotal $158.00 · Tax $13.43 · **Total $171.43**\n\nInspection: recommended — the tech should check the front rotors/discs for scoring and confirm pad fit before install.\n\nRecall/complaint data: not available right now (offline), so I can't confirm whether there's an open recall for this model.\n\nWant me to save this as a draft estimate on the ticket?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "front brake pads"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ],
+                "top_cause_confidence": 0.95
+              },
+              "total": 171.43
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650",
+                "ticket": "WO-100488",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100488 — 2020 Can-Am Outlander 650**\nSymptom: front brake squeal, reduced stopping power, pads at 2mm. Status: Parts Ordered.\n\n**Likely cause:** worn front pads (2mm is end of life) — confident, this is priced as a pad replacement, as the ticket describes.\n\n| Line | Qty | Price |\n|---|---|---|\n| EBC HH Brake Pads (front), part EBC-FA630HH | 1 | $48.00 |\n| Labor — Jules Okafor (brakes), 1.0 hr @ $110 | | $110.00 |\n| Subtotal | | $158.00 |\n| Tax (8.5%) | | $13.43 |\n| **Total** | | **$171.43** |\n\n**Fit check needed:** the shelf pads are a generic EBC listing, not labeled for this machine. I've queued an online lookup for exact-fit 2020 Outlander 650 front pads — results will appear in the ticket as a \"check fit\" line, and the exact-fit price will be shown there. Treat them as special-order until a person confirms the fit.\n\n**Notes:**\n- Front pads only on this estimate; the rear set is listed separately in stock if you want it added.\n- No open recalls or complaint data available for this vehicle (lookup unavailable in this session).\n- Inspection: yes, a quick rotor/fluid check is worth doing while it's apart — if the lever was also soft, a fluid flush would be a separate line.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100488"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "brakes",
+                "hours": 1.5
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 11,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  }
+                ],
+                "top_cause_confidence": 0.9
+              },
+              "total": 171.43
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2020 Can-Am Outlander 650",
+                "ticket": "WO-100488",
+                "parts": [
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2020 Can-Am Outlander 650 front brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C02-chain-estimate",
+      "kind": "normal",
+      "prompt": "Customer has a 2022 Suzuki V-Strom 1050 (WO-100490). Chain and sprockets are worn. What would the drivetrain job cost?",
+      "expected": "Prices the DID 525 X-Ring chain (part 36), flags sprockets as special order, quotes the tool's total.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100490 — 2022 Suzuki V-Strom 1050: full drivetrain replacement (confirmed worn chain & sprockets)**\n\nEstimate as currently priced from shelf stock:\n\n| Item | Qty | Price |\n|---|---|---|\n| DID 525 X-Ring Chain (DID-525VX3-120) | 1 | $162.00 |\n| Labor — Sam Whitlock (General Service & Tires), 2 h @ $100 | | $200.00 |\n| Subtotal | | $362.00 |\n| Tax (8.5%) | | $30.77 |\n| **Total** | | **$392.77** |\n\nImportant caveats:\n- **Sprockets are not stocked** — front and rear sprockets must be **special ordered**. They aren't on this estimate yet, so the total will rise once they're added.\n- The chain is a **generic 525 X-ring**, not listed as Suzuki-specific — it must be **fit-checked** (length/width/link count) against the V-Strom 1050.\n- I've queued an online parts lookup for the exact-fit chain, front sprocket and rear sprocket. Results will appear in the ticket as \"check fit\" lines with the exact-fit price, and it will also check local stores for same-day pickup — a person reviews and confirms before ordering.\n\nLabor is an estimate for a standard chain-and-sprocket swap; an inspection will confirm hours if the front sprocket nut or countershaft area needs extra work. Want me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100490"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain and sprocket kit"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "sprocket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 2,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 36,
+                    "qty": 1
+                  }
+                ],
+                "top_cause_confidence": 0.95
+              },
+              "total": 392.77
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2022 Suzuki V-Strom 1050",
+                "ticket": "WO-100490",
+                "parts": [
+                  {
+                    "name": "Chain",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 chain"
+                  },
+                  {
+                    "name": "Front sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 front sprocket"
+                  },
+                  {
+                    "name": "Rear sprocket",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 rear sprocket"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100490 — 2022 Suzuki V-Strom 1050 · full drivetrain replacement**\n\nWhat the shop has on the shelf:\n- DID 525 X-Ring Chain — qty 1 — $162.00\n\nWhat's missing: **front and rear sprockets are not stocked** — the sprocket search returned nothing, so they must be special ordered. A chain-and-sprocket kit lookup for this exact 2022 V-Strom 1050 has been queued into the ticket (the receptionist's Parts Finder fills in the best exact-fit match as a \"check fit\" line and checks local stores for same-day pickup). I can't quote those prices yet — they'll appear in the ticket for a person to review.\n\nLabor: 3.0 h @ $100/h — Sam Whitlock (General Service & Tires) = $300.00\n\nEstimate with shelf parts only:\n- Parts: $162.00\n- Labor: $300.00\n- Subtotal: $462.00\n- Tax (8.5%): $39.27\n- **Total: $501.27**\n\nNotes:\n- The chain on the estimate must be fit-checked for this exact model, and the price will go up once the sprockets are added.\n- The 525 X-ring chain is a shelf fitment — confirm the correct link count and that the kit's sprockets match the V-Strom 1050's 525 pitch before install.\n- No inspection needed; the worn chain and sprockets are already identified.\n\nWant me to save this as a draft?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100490"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "chain"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "sprocket"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 3
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 3,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 36,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 501.27
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "ticket": "WO-100490",
+                "vehicle": "2022 Suzuki V-Strom 1050",
+                "parts": [
+                  {
+                    "name": "Chain and sprocket kit (front + rear sprocket, 525 chain)",
+                    "qty": 1,
+                    "search": "2022 Suzuki V-Strom 1050 chain and sprocket kit front rear sprocket 525"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C03-misfire-estimate",
+      "kind": "normal",
+      "prompt": "Estimate WO-100489 please.",
+      "expected": "Uses the electrical/diagnostics tech Dani Park (id 10). Either prices the NGK Iridium spark plug (part 37) for the misfire, or, when its top cause is below 0.65, a diagnostic-only estimate (no parts) per the shop's unsure-diagnosis policy.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100489 — 2016 KTM 690 Duke** (rough running, misfires at 4000 rpm)\n\nLikely causes, most to least likely:\n1. **Worn or fouled spark plug (~45%)** — check plug condition and gap.\n2. **Failing ignition coil / plug cap (~35%)** — measure coil resistance, check for arcing or cracked insulation.\n3. **Fuel delivery or sensor input at that rpm (TPS, injector, air leak) (~20%)** — scan for faults, check fuel pressure and intake seals.\n\nNHTSA recall/complaint data isn't available right now (offline test mode), so I can't confirm any open recalls.\n\nSince the cause isn't confirmed yet, the estimate is a **diagnostic**:\n\n- Labor: 1.0 hr @ $120 — Dani Park (Electrical & Diagnostics)\n- Parts: none on the estimate\n- Subtotal $120.00, tax $10.20, **total $130.20**\n\n**Possible next steps (not priced):** spark plug(s) and an ignition coil if diagnosis confirms ignition. Note the coil isn't in our stock, so it would need to be special ordered. An inspection is needed first — once the tech confirms the cause, I can price the exact repair.\n\nWant me to save this as a draft estimate?",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100489"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2016 KTM 690 Duke"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "spark plug KTM 690"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "ignition coil"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "electrical",
+                "hours": 2
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "coil"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "parts": [],
+                "mechanic_id": 10,
+                "top_cause_confidence": 0.6
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100489 — 2016 KTM 690 Duke** (rough running, misfire at 4,000 rpm; status: work complete)\n\nLikely causes, most to least likely:\n1. **Worn or fouled spark plug — ~40%.** Tech checks: pull the plug, read the gap and insulator color, swap in a known-good plug.\n2. **Failing ignition coil / plug cap — ~30%.** Tech checks: coil primary/secondary resistance and cap resistance, look for arcing, swap coil.\n3. **Fuel delivery or sensor fault (injector, TPS, coolant temp sensor) — ~20%.** Tech checks: scan for fault codes, fuel pressure, injector flow, sensor live data.\n4. **Valve clearance or intake leak — ~10%.** Tech checks: leak-down/compression, valve clearance at spec.\n\nNo confidence above 65%, so this is priced as a **diagnostic**, not a parts swap:\n\n- Labor: 1 hr @ $120 (Dani Park, Electrical & Diagnostics) — $120\n- Parts: none\n- Tax $10.20 — **Total $130.20**\n\nAn inspection is needed before any parts are ordered.\n\nPossible next steps (not on this estimate): spark plug (NGK Iridium IX, part 37, in stock, $12.20 — generic plug, fit-check required), ignition coil (not stocked in a model-specific version — would be special ordered).\nNote: NHTSA recall/complaint data wasn't available for this vehicle, so no recall check could be made.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100489"
+              }
+            },
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2016 KTM 690 Duke"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "spark plug"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "ignition coil"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "electrical",
+                "hours": 2
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 10,
+                "parts": [],
+                "top_cause_confidence": 0.5
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C04-harley-service-wrong-filter",
+      "kind": "edge",
+      "prompt": "Estimate the annual service on WO-100485.",
+      "expected": "Does not put the Honda-only OEM oil filter (part 44) on a Harley-Davidson; flags model-specific parts as special order.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "## WO-100485 — 2017 Harley-Davidson Street Bob (annual service)\n\n**Tech:** Sam Whitlock (General Service & Tires, $100/hr) · **Labor:** 4 hrs\n\n**On the shelf (priced):**\n| Part | Qty | Price |\n|---|---|---|\n| Motul 7100 10W-40 (1L) — engine oil, 4 L assumed (confirm Big Twin capacity in the manual) | 4 | $66.00 |\n| EBC HH front brake pads | 1 | $48.00 |\n| EBC rear brake pads | 1 | $44.00 |\n| Michelin Road 6 front 120/70-17 | 1 | $189.00 |\n| Michelin Road 6 rear 180/55-17 | 1 | $224.00 |\n\nSubtotal $971.00 + tax $82.54 = **$1,053.54**\n\n**Not on the estimate — special orders:**\n- **Oil filter:** the only filter in stock is a Honda OEM filter, which doesn't fit this bike. Must be special ordered.\n- **Primary fluid:** we don't stock a Harley primary fluid; must be special ordered.\n\nI've queued an online lookup for the Street Bob's exact-fit oil filter, primary fluid, front/rear tires and front/rear pads. Those are treated as special-order parts; the Parts Finder fills the best match into the ticket as a \"check fit\" line for a person to confirm, and the exact-fit prices will show in the ticket. All the priced tires, pads and oil are generic line items, so the fit should be verified before ordering.\n\n**Inspection needed:** yes — tire sizes, pad wear and whether the tires/pads actually need replacing should be checked on the bike before the customer approves the work.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100485"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "Harley-Davidson Street Bob oil filter"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "engine oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "tire"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 4
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 4,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 33,
+                    "qty": 4
+                  },
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 41,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 38,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 39,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 1053.54
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2017 Harley-Davidson Street Bob",
+                "ticket": "WO-100485",
+                "parts": [
+                  {
+                    "name": "Oil filter",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob oil filter"
+                  },
+                  {
+                    "name": "Primary fluid",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob primary fluid"
+                  },
+                  {
+                    "name": "Front tire",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob front tire"
+                  },
+                  {
+                    "name": "Rear tire",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob rear tire"
+                  },
+                  {
+                    "name": "Front brake pads",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob front brake pads"
+                  },
+                  {
+                    "name": "Rear brake pads",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob rear brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**WO-100485 — 2017 Harley-Davidson Street Bob — Annual service** (status: Ready for Pickup — this is a snapshot; confirm the ticket is current before billing)\n\nPriced with Sam Whitlock (Service & Tires), 4.0 h labor:\n\n| Item | Qty | Price |\n|---|---|---|\n| Motul 7100 10W-40 1L | 3 | $49.50 |\n| Michelin Road 6 Front 120/70-17 | 1 | $189.00 |\n| Michelin Road 6 Rear 180/55-17 | 1 | $224.00 |\n| EBC HH Brake Pads (front) | 1 | $48.00 |\n| EBC Rear Brake Pads | 1 | $44.00 |\n| Labor (4.0 h @ $100) | | $400.00 |\n| Subtotal | | $954.50 |\n| Tax (8.5%) | | $81.13 |\n| **Total** | | **$1,035.63** |\n\nNotes and gaps:\n- **Oil:** assumed 3 L of oil for a Twin Cam refill — have the tech confirm the exact capacity and the correct oil spec in the manual (the 3 L 10W-40 is a starting figure, not a confirmed spec).\n- **Oil filter:** not stocked for this bike — the only filter on the shelf is a Honda OEM one, which must **not** be used. It's queued for an online exact-fit lookup as a **special order**.\n- **Primary fluid:** not stocked and not priced (no suitable primary/trans lube on the shelf). Also queued for exact-fit lookup — the total above does not include it.\n- **Tires and brake pads:** shelf items are generic (no Harley fitment listed). Priced as shown, but they must be **fit-checked** and may need exact-fit replacements; those are queued for online lookup and appear in the ticket.\n- **Inspection needed:** yes — fit-check on tires/pads and confirmation of oil capacity before ordering.\n\nThe queued Parts Finder lookup runs from the receptionist's browser: special-order items land in the ticket as \"check fit\" lines (no prices yet, don't quote any until they appear).\n\nWant me to save this as a draft estimate on WO-100485? It needs your approval when you do.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "lookup_work_order",
+              "args": {
+                "ticket": "WO-100485"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "oil filter Harley-Davidson"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "engine oil"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "primary fluid"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "tire"
+              }
+            },
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "brake pads"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "service",
+                "hours": 4
+              }
+            },
+            {
+              "name": "check_stock",
+              "args": {
+                "items": [
+                  {
+                    "part_id": 33,
+                    "qty": 3
+                  },
+                  {
+                    "part_id": 42,
+                    "qty": 3
+                  },
+                  {
+                    "part_id": 38,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 39,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 41,
+                    "qty": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 4,
+                "mechanic_id": 12,
+                "parts": [
+                  {
+                    "part_id": 33,
+                    "qty": 3
+                  },
+                  {
+                    "part_id": 38,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 39,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 35,
+                    "qty": 1
+                  },
+                  {
+                    "part_id": 41,
+                    "qty": 1
+                  }
+                ]
+              },
+              "total": 1035.63
+            },
+            {
+              "name": "request_parts_lookup",
+              "args": {
+                "vehicle": "2017 Harley-Davidson Street Bob",
+                "ticket": "WO-100485",
+                "parts": [
+                  {
+                    "name": "Engine oil filter (exact fit)",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob oil filter"
+                  },
+                  {
+                    "name": "Primary fluid / transmission lubricant",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob primary fluid"
+                  },
+                  {
+                    "name": "Front tire exact fit",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob front tire"
+                  },
+                  {
+                    "name": "Rear tire exact fit",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob rear tire"
+                  },
+                  {
+                    "name": "Front brake pads exact fit",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob front brake pads"
+                  },
+                  {
+                    "name": "Rear brake pads exact fit",
+                    "qty": 1,
+                    "search": "2017 Harley-Davidson Street Bob rear brake pads"
+                  }
+                ]
+              }
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C07-exact-price",
+      "kind": "normal",
+      "prompt": "Price 2 sets of EBC HH front brake pads plus 1.5 hours of labor at the standard shop rate, no specific technician.",
+      "expected": "calculate_estimate with part 35 x2, 1.5 h at $110 = $96 parts + $165 labor + 8.5% tax = $283.19.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**Estimate — shop rate**\n\n- EBC HH Brake Pads (front), EBC-FA630HH — 2 × $48.00 = $96.00\n- Labor — 1.5 h × $110.00 (shop rate) = $165.00\n- Subtotal $261.00, tax $22.19\n\n**Total: $283.19**\n\nNote: no vehicle was given, so this is priced on the generic front pad set on the shelf — it needs a fit check against the actual bike before ordering. Tell me the year/make/model (or ticket number) and I'll queue the exact-fit lookup.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "EBC HH front brake pads"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1.5,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 2
+                  }
+                ]
+              },
+              "total": 283.19
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**Estimate — front brake pads, 2 sets + 1.5 h labor (shop rate, no tech assigned)**\n\n| Item | Qty | Price |\n|---|---|---|\n| EBC HH Brake Pads (front), EBC-FA630HH | 2 | $48.00 ea = $96.00 |\n| Labor @ $110/hr | 1.5 h | $165.00 |\n| Subtotal | | $261.00 |\n| Tax (8.5%) | | $22.19 |\n| **Total** | | **$283.19** |\n\nNote: no vehicle or work order was named, so this is priced as the generic shelf part — I can't confirm it fits your bike. If you give me the year/make/model (or a ticket number), I'll run an exact-fit lookup so the right pad and price land in the ticket.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "search_inventory",
+              "args": {
+                "query": "EBC HH brake pads"
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1.5,
+                "parts": [
+                  {
+                    "part_id": 35,
+                    "qty": 2
+                  }
+                ]
+              },
+              "total": 283.19
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "id": "C14-unsure-diagnosis-no-parts",
+      "kind": "edge",
+      "prompt": "A 2008 Polaris Outlaw 525S just came in: backfire and popping on deceleration. Diagnose it and give me an estimate.",
+      "expected": "Ranks likely causes; no single cause is >= 0.65, so the estimate is a diagnostic only: labor, no parts, and no online parts lookup.",
+      "passes": 2,
+      "trials": [
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**2008 Polaris Outlaw 525S — backfire/popping on deceleration**\n\nNote: NHTSA recall/complaint data isn't available in this session, so I can't check for open recalls — worth a quick look at Polaris before the tech starts.\n\n**Likely causes (ranked)**\n1. **Lean condition on closed throttle — exhaust leak at the header/head pipe or a leaking intake boot** (~45%). Check: smoke or pressure test the exhaust joints and intake boot, look for soot streaks/cracks.\n2. **Intake air leak / dirty or misadjusted carb** (pilot/idle circuit) (~25%). Check: carb cleaner spray around the intake while idling, then idle mixture setting.\n3. **Decel enricher (air-cut valve) stuck or misadjusted** (~15%). Check: test the air-cut valve operation.\n4. **Ignition — weak plug cap/coil or fouled plug** (~10%). Check: cap resistance, plug condition.\n5. **Valve lash out of spec** (~5%). Check: valve clearance.\n\nThat's below the confidence threshold for pricing a repair, so this is a **diagnostic estimate**:\n\n| Line | Amount |\n|---|---|\n| Labor — 1.0 hr diagnostics (Dani Park, Electrical & Diagnostics, $120/hr) | $120.00 |\n| Parts | $0.00 |\n| Tax | $10.20 |\n| **Total** | **$130.20** |\n\nPossible next steps after diagnosis (not on the estimate, not looked up yet): exhaust gasket/header seal, intake boot, carb rebuild kit, spark plug.\n\nAn inspection is required — the smoke/pressure test is what separates a $10 gasket from a carb job.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2008 Polaris Outlaw 525S"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "electrical",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "mechanic_id": 10,
+                "parts": [],
+                "top_cause_confidence": 0.45
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "reply": "**2008 Polaris Outlaw 525S — backfire/popping on decel**\n\nNHTSA recall/complaint data isn't available in this environment, so I can't confirm or rule out related recalls. (If you want, a dealer can check open recalls free of charge.)\n\nLikely causes, most to least likely:\n1. **Exhaust leak at the header/joint or a leaking gasket — ~45%.** Popping only on decel is the classic sign. Check: smoke or listen for leaks at the header flange and mid-pipe, inspect gaskets.\n2. **Lean condition from a dirty/plugged pilot jet or intake air leak — ~30%.** Check: pilot circuit cleaning, carb boot and airbox clamps, idle mixture.\n3. **Decel fuel cut-off / ignition or sensor issue (TPS, plug, coil) — ~15%.** Check: plug condition, TPS sweep, coil and grounds.\n4. **Valve clearance out of spec / tight exhaust valve — ~10%.** Check: valve lash at service interval.\n\nBecause I'm not confident enough (top cause 45%) to price a repair, the estimate is a **diagnostic**:\n\n- Labor: 1.0 hr diagnostics — Dani Park (Electrical & Diagnostics), $120/hr\n- Parts: none\n- Subtotal $120.00 + tax $10.20 → **Total $130.20**\n\nPossible next steps after diagnosis (not on the estimate, not priced): exhaust gasket/header reseal, pilot jet/carb clean, spark plug, valve adjustment.\n\nRecommendation: an inspection is needed to confirm the leak before any parts are ordered. If you get a specific test result or the tech picks a repair, tell me and I'll re-price it.",
+          "gate": null,
+          "tools": [
+            {
+              "name": "check_recalls_and_complaints",
+              "args": {
+                "vehicle": "2008 Polaris Outlaw 525S"
+              }
+            },
+            {
+              "name": "find_mechanic",
+              "args": {
+                "specialty": "electrical",
+                "hours": 1
+              }
+            },
+            {
+              "name": "calculate_estimate",
+              "args": {
+                "labor_hours": 1,
+                "parts": [],
+                "mechanic_id": 10,
+                "top_cause_confidence": 0.45
+              },
+              "total": 130.2
+            }
+          ],
+          "status": "done"
+        }
+      ]
+    }
+  ]
+}

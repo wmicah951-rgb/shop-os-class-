@@ -8,10 +8,10 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 - Reads the product names, prices and links shown on the page and sends them back to the ticket. You click **Add** for the ones that fit.
 
 **What it never does**
-- It never buys anything, never clicks "add to cart", and never logs in to any store.
+- It never buys anything, never checks out, never clicks "add to cart" on its own, and never logs in to any store.
 - If a store shows a robot check, it skips that store and tells you. It never tries to get around robot checks.
 - It only runs on the Shop-OS demo page and the stores listed below.
-- **Add all to cart** (only when you click it in a ticket): opens each part's page from that store one after another, clicks *Add to cart*, then shows you the store with your cart. It never checks out, never clicks *Buy now* or *Place order*, and never enters payment or address details. If a page needs a size or option, it stops there and leaves that page open for you. Amazon uses Amazon's own multi-item cart link instead.
+- **Add all to cart** (only when you click it in a ticket, best effort): opens each part's page from that store one after another, clicks *Add to cart*, then shows you the store with your cart. It says "No, thanks" to store protection-plan offers, never checks out, never clicks *Buy now* or *Place order*, and never enters payment or address details. If a page needs a size or option, it stops there and leaves that page open for you. A part only counts as added when the store's cart page shows it, so check the cart before ordering. Amazon uses Amazon's own multi-item cart link instead.
 
 ## Install it (about 1 minute)
 
@@ -25,7 +25,7 @@ A helper for the shop's receptionist. When a job needs a part the shop doesn't s
 
 1. Open a job in the Shop-OS demo → **Estimate** tab → **Special-order parts**.
 2. Nothing to click: when the agent says a part isn't on the shelf, the search starts by itself (exact part + the bike). To look up something else, type the part name (e.g. *oil filter*) and click **Find price**.
-3. In about 15–30 seconds the store's **top match for that bike** is filled into the estimate with its price, and cheaper options are one click away. The store tabs stay in the job's tab group if you want to look closer.
+3. In about 15–30 seconds the store's **top match for that bike** is filled into the estimate with its price, and cheaper options are one click away. Each listing links to its store page if you want to look closer.
 4. **Check the part fits** (open the store page), then click **✓ Fits**. The estimate can't be sent until every suggested part is checked. Everything goes on the **Order list**, which a person uses to buy the parts.
 
 ## Stores

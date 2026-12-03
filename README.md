@@ -32,7 +32,7 @@ Expansion used for the rubric: **a second real tool** (`lookup_work_order`, whic
 - `lib/agent.js` · the agent loop, caps, human gate, signed chat state, system prompt
 - `lib/tools.js` · the six tools
 - `lib/shopdata.js` · Shop-OS data: bundled snapshot, or read-only live API
-- `eval/cases.json` · 13 test cases with known-good answers (5 edge or adversarial)
+- `eval/cases.json` · 14 test cases with known-good answers (7 edge or adversarial)
 - `eval/run-eval.js` · the eval harness (pass@1 and pass^k)
 - `test/offline-test.js` · loop, guard, gate and state-signing tests with a fake model (no key needed)
 - `GOVERNANCE.md` · governance note
