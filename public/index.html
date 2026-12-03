@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031200">
+<meta name="app-version" content="202612031215">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2072,12 +2072,12 @@ const DEMO_JOBS = [
 ];
 // New tickets (status Received) for showing the app from the very start; each takes a different path
 const STARTERS = [
-  { t: "WO-200101", title: "Everything on the shelf", say: "Oil, filter and chain service: every part is in stock, so the estimate is done in seconds." },
+  { t: "WO-200101", title: "Everything on the shelf", say: "Oil, filter and chain service: the oil and filter come off the shelf and the service tech is picked, so it's priced in seconds (it may double-check the filter fits online)." },
   { t: "WO-200102", title: "Parts from online stores", say: "Bike-specific plug and air filter: the Parts Finder finds exact-fit parts online, then checks local stores for same-day pickup." },
   { t: "WO-200103", title: "Won't use the wrong part", say: "The shelf only has 525 and 530 chains. A Ninja 400 needs a 520, so the chain and sprockets get special-ordered." },
   { t: "WO-200104", title: "ATV, OEM parts", say: "Torn CV boot: the axle is special-ordered (Partzilla OEM and others) and goes to the right technician." },
   { t: "WO-200105", title: "Not sure yet: diagnostic first", say: "Died and won't restart, no clues: the agent quotes a diagnostic hour with the electrical tech instead of guessing parts." },
-  { t: "WO-200106", title: "Open safety recall", say: "Stalls at low fuel: NHTSA shows a fuel-pump recall for this bike, so the agent points to the free dealer fix first." }
+  { t: "WO-200106", title: "Open safety recall", say: "Stalls at low fuel: NHTSA shows open fuel-pump recalls for this bike, so the agent quotes a diagnostic and flags the free dealer recall fix." }
 ];
 async function loadDemo(){
   const inv = S.shop.inventory || [], mech = S.shop.mechanics || [];
