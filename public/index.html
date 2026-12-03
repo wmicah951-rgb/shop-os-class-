@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031045">
+<meta name="app-version" content="202612031200">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2070,6 +2070,15 @@ const DEMO_JOBS = [
   { t: "WO-100490", step: "5", tab: "invoice", title: "Invoice + payments", say: "Work is done and a $100 deposit is already paid. Create the invoice, record the rest, and show the PAID stamp. Then open Activity for the full timeline." },
   { t: "WO-100482", step: "✓", tab: "activity", title: "A finished job", say: "Every step done: estimate, approval, parts, time, invoice, deposit and final payment. The Activity tab is the full audit trail of who did what and when." }
 ];
+// New tickets (status Received) for showing the app from the very start; each takes a different path
+const STARTERS = [
+  { t: "WO-200101", title: "Everything on the shelf", say: "Oil, filter and chain service: every part is in stock, so the estimate is done in seconds." },
+  { t: "WO-200102", title: "Parts from online stores", say: "Bike-specific plug and air filter: the Parts Finder finds exact-fit parts online, then checks local stores for same-day pickup." },
+  { t: "WO-200103", title: "Won't use the wrong part", say: "The shelf only has 525 and 530 chains. A Ninja 400 needs a 520, so the chain and sprockets get special-ordered." },
+  { t: "WO-200104", title: "ATV, OEM parts", say: "Torn CV boot: the axle is special-ordered (Partzilla OEM and others) and goes to the right technician." },
+  { t: "WO-200105", title: "Not sure yet: diagnostic first", say: "Died and won't restart, no clues: the agent quotes a diagnostic hour with the electrical tech instead of guessing parts." },
+  { t: "WO-200106", title: "Open safety recall", say: "Stalls at low fuel: NHTSA shows a fuel-pump recall for this bike, so the agent points to the free dealer fix first." }
+];
 async function loadDemo(){
   const inv = S.shop.inventory || [], mech = S.shop.mechanics || [];
   const part = re => inv.find(p => re.test(p.name));
@@ -2132,7 +2141,8 @@ async function loadDemo(){
   // ① fresh job for the live AI demo
   delete S.flow["WO-100488"]; getFlow("WO-100488").demoFresh = true;   // shows as a new estimate, not the database's status
   lsSet("shopos-ai-fill", "");   // the script says the agent's price fills section ① by itself
-  for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; (S.dropped ||= []).push("job:" + t); }
+  for (const s of STARTERS) delete S.flow[s.t];   // new tickets start empty again
+  for (const t of [...Object.keys(flows), "WO-100488", ...STARTERS.map(s => s.t)]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; (S.dropped ||= []).push("job:" + t); }
   Object.assign(S.flow, flows);
   S.demoLoadedAt = Date.now();
   persist();
@@ -2141,7 +2151,7 @@ function vDemo(){
   const ck = S.demoChk || {};
   const row = (okv, label, detail) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eef1f5"><span class="badge ${okv === true ? "s-green" : okv === false ? "s-red" : "s-amber"}" style="min-width:64px;justify-content:center">${okv === true ? "Ready" : okv === false ? "Not ready" : "Preview"}</span><div><b>${label}</b><div class="muted small">${detail}</div></div></div>`;
   return `<div class="card" style="margin-bottom:16px"><div class="card-b hero">
-      <div><h2>Present Shop-OS in about 10 minutes</h2><p><b>Load the class demo</b> to put six jobs at every step of a real repair, then follow the steps below. It only changes demo data in this browser. Nothing real is sent, charged or saved to Shop-OS.</p></div>
+      <div><h2>Present Shop-OS in about 10 minutes</h2><p><b>Load the class demo</b> to put six jobs at every step of a real repair (plus six new tickets to start from), then follow the steps below. It only changes demo data in this browser. Nothing real is sent, charged or saved to Shop-OS.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary lg" id="demoLoad">${icon("plus")}Load the class demo</button><a class="btn lg" href="#/lab">${icon("lab")}Test Lab</a></div>
     </div>${S.demoLoadedAt ? `<div class="card-b" style="padding-top:0"><div class="banner ok small">${icon("check")}<span>Demo loaded ${when(S.demoLoadedAt)}. Click a step to open it.</span></div></div>` : ""}</div>
     <div class="grid two" style="margin-bottom:16px;align-items:start">
@@ -2156,7 +2166,10 @@ function vDemo(){
         ${row(true, "Test Lab", "14 graded tests with traces, using fixed demo data.")}
         <div class="muted small" style="margin-top:10px">Tip: open the site on your phone too (it works at phone size) and keep this page open on the projector.</div>
       </div></div>
-    </div>`;
+    </div>
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Start from the beginning</h2><span class="sub">new tickets · open one and click “Diagnose and estimate this job”</span></div><div class="card-b grid two" style="gap:12px">
+      ${STARTERS.map((d, i) => { const j = findJob(d.t); return `<a class="demostep" href="#/jobs/${encodeURIComponent(d.t)}?tab=estimate"><span class="sec-n" style="background:#0891b2">${String.fromCharCode(65 + i)}</span><span style="flex:1;min-width:0"><b>${esc(d.title)}</b> <span class="muted small">· ${esc(d.t)}${j ? " · " + esc(j.vehicle) : ""}</span>${j ? ` <span class="badge ${statusClass(jobStatus(j))}">${esc(jobStatus(j))}</span>` : ""}<br><span class="small">${esc(d.say)}</span></span><span class="muted">→</span></a>`; }).join("")}
+    </div></div>`;
 }
 async function demoCheck(){
   try { const d = await fetch("/api/chat").then(r => r.json()); S.demoChk = { ...(S.demoChk || {}), agent: !!d.configured }; } catch (e) { S.demoChk = { ...(S.demoChk || {}), agent: false }; }
