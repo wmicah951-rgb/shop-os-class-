@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031345">
+<meta name="app-version" content="202612031400">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1575,8 +1575,11 @@ function replaceGenericShelf(t, f, g, best){
 /** Which part a search is for, ignoring the bike, brands and filler words: "2019 Yamaha YZ250F Air Filter Universal"
  *  and "2019 Yamaha YZ250F air filter" are the same part, so they get one line on the estimate, not two. */
 const PART_FILLER = /^(universal|generic|replacement|replace|oem|genuine|element|new|for|the|and|with|ngk|denso|k&n|kn|hiflofiltro|motul|ebc|iridium|ix|platinum|premium|standard|performance|high|flow|part|parts|assembly)$/;
+// sizes and chain descriptors don't make a different part: "drive chain 520 x-ring" and "525 chain 120 link" are both the chain
+const PART_SPEC = /^(\d+|\d+(mm|t|cc|in)|drive|link|pitch|heavy|duty|hd)$/;
 function partKey(query, vehicle){
-  return [...new Set(partWordsOf(query || "", vehicle || "").map(w => w.toLowerCase().replace(/(?<=[a-z]{3})s$/, "")).filter(w => w.length > 1 && !PART_FILLER.test(w) && !STOPWORDS.has(w)))].sort().join(" ");
+  const q = String(query || "").replace(/\b[xoz]-?ring\b/gi, " ");
+  return [...new Set(partWordsOf(q, vehicle || "").map(w => w.toLowerCase().replace(/(?<=[a-z]{3})s$/, "")).filter(w => w.length > 1 && !PART_FILLER.test(w) && !PART_SPEC.test(w) && !STOPWORDS.has(w)))].sort().join(" ");
 }
 const sameLinePart = (t, c, query) => { const v = (findJob(t) || {}).vehicle || "", k = partKey(query, v); return c.query === query || (!!k && partKey(c.query || "", v) === k); };
 /** Clean-up after any search: the same listing twice becomes one line, two unconfirmed suggestions for the same part keep the
