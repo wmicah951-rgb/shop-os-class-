@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031300">
+<meta name="app-version" content="202612031345">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1380,6 +1380,12 @@ function confidenceOf(name, query, vehicle, rank){
   if (wrongYears) c = Math.min(c, 15);
   if (!modelHit.length && !wrongYears && !other){ c = Math.min(c, 64); reasons.push(`doesn't name the ${nameWords.map(modelName).join(" ") || "model"}: check fit`); }
   if (/\b\d+[ -]?(pack|pk|pcs|piece)\b|^\s*\(?\d+\)?\s*(x\s*)?[a-z -]{0,25}?(filters|plugs|pads|bulbs|gaskets)\b|\bpack of \d+|\bset of \d+|\b(complete|change|service|maintenance|tune[- ]?up) kit\b|\bbundle\b|\blot of \d+/i.test(name) && !/kit|pack|set/i.test(query)){ c = Math.min(c - 10, 64); reasons.push("multi-pack or kit, not a single part"); }
+  // a tool or accessory for the part ("spark plug socket", "plug hole gasket", "oil filter wrench", "air filter oil", "chain lube") is not the part
+  const ACC = new Set(["socket", "wrench", "gapper", "tool", "tools", "puller", "gauge", "gasket", "washer", "cap", "boot", "wire", "wires", "lead", "cover", "cleaner", "oil", "lube", "lubricant", "spray", "grease", "holder", "adapter", "light", "kit"]);
+  const lastKey = (key[key.length - 1] || "").replace(/s$/, ""), ki = lastKey ? lw.findIndex(x => x.replace(/s$/, "") === lastKey) : -1;
+  const acc = ki >= 0 ? (lw[ki + 1] === "hole" ? lw[ki + 2] : lw[ki + 1]) || "" : "";
+  const kitOk = acc === "kit" && /chain|sprocket|brake|piston|gasket|clutch|carb|rebuild|seal/i.test(query);
+  if (ACC.has(acc) && !key.includes(acc) && !kitOk){ c = Math.min(c, 30); reasons.push(`is a ${lastKey} ${acc}, not the ${lastKey} itself`); }
   c = Math.max(1, Math.min(99, c));
   return { conf: c, level: c >= 70 ? "high" : c >= 45 ? "medium" : "low", reasons };
 }
@@ -1597,9 +1603,18 @@ function autoFill(t){
   let n = dedupeWebLines(t, f);
   for (const g of partGroups(t)){
     const best = g.options[0];
-    if (!best || best.conf < 45 || f.lines.custom.some(c => sameLinePart(t, c, g.query) || (best.url && c.url === best.url))) continue;
+    if (!best || best.conf < 45) continue;
+    const cur = f.lines.custom.find(c => sameLinePart(t, c, g.query) || (best.url && c.url === best.url));
+    if (cur){
+      // fast stores answer first: a weak match filled in early is swapped when a much closer one arrives,
+      // unless a person already chose or confirmed that line
+      if (!(cur.suggested && cur.query && cur.url !== best.url && (cur.conf || 0) < 70 && best.conf >= 70 && best.conf - (cur.conf || 0) >= 15)) continue;
+      f.lines.custom.splice(f.lines.custom.indexOf(cur), 1);
+      logEvent(t, "Parts Finder", `Swapped ${cur.name} (${cur.conf}% match) for a closer match that came in later: ${best.name} (${best.conf}%).`);
+    }
     const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
     const twin = shelfTwin(t, f, g);
+    if (twin && !twin.ownMake && best.conf < 70) continue;   // not sure enough to replace the shop's part: don't count the part twice
     if (twin && twin.ownMake){   // the shop stocks this bike's own part: keep it; the web listing stays below as a price comparison
       if (!(f.keptShelf || []).includes(g.query)){ (f.keptShelf = f.keptShelf || []).push(g.query); logEvent(t, "Parts Finder", `Kept the shop's ${twin.it.name} (made for this ${findJob(t) ? findJob(t).vehicle.split(" ").slice(1, 2).join("") : "bike"}); the online ${best.name} at ${money(best.price)} is shown for comparison only.`); }
       continue;
@@ -1755,9 +1770,9 @@ window.addEventListener("message", e => {
     for (const c of fl.lines.custom || []){ const o = groups.flatMap(g => g.options).find(o => o.url === c.url && o.price === c.unit_price); if (o){ c.pn = o.pn || c.pn; c.pnStores = o.pnStores || c.pnStores; c.speed = o.speed || c.speed; } }
     if (w.phase === "local"){
       const fast = groups.map(g => g.fastest).filter(Boolean), confirmed = groups.filter(g => g.options.some(o => o.local)).length;
-      w.status = `Pickup check done in ${m.seconds}s. ${confirmed} of ${groups.length} part${groups.length === 1 ? "" : "s"} found at a local store with the same part number.${fast.length ? " Fastest: " + fast.map(o => `${o.speed.label} at ${o.store}${o.speed.where ? " (" + o.speed.where + ")" : ""} for ${money(o.price)}`).join("; ") + "." : ""} Check fit, then click ✓ Fits.`;
+      w.status = `Pickup check done in ${m.seconds}s. ${confirmed} of ${groups.length} part${groups.length === 1 ? "" : "s"} found at a local store with the same part number.${fast.length ? " Fastest: " + fast.map(o => `${o.speed.label} at ${o.store}${o.speed.where ? " (" + o.speed.where + ")" : ""} for ${money(o.price)}`).join("; ") + "." : ""} ${unconfirmed(getFlow(m.ticket)) ? "Check fit, then click ✓ Fits." : "Nothing new to fit-check: the shop's own part stays on the estimate, with online prices below for comparison."}`;
     } else {
-      w.status = `Done in ${m.seconds}s. Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. Check fit on the store page, then click ✓ Fits.`;
+      w.status = `Done in ${m.seconds}s. Searched ${groups.length} part${groups.length === 1 ? "" : "s"}: ${sure} with a confident match${filled ? ` (filled in for you)` : ""}${groups.length - sure ? `, ${groups.length - sure} need${groups.length - sure === 1 ? "s" : ""} you to pick or search again` : ""}. ${unconfirmed(getFlow(m.ticket)) ? "Check fit on the store page, then click ✓ Fits." : "Nothing new to fit-check: the shop's own part stays on the estimate, with online prices below for comparison."}`;
     }
     if (m.closedTabs) w.status += ` Closed ${m.closedTabs} store tab${m.closedTabs === 1 ? "" : "s"}.`;
     if (w.running) w.status += " Still checking pickup stores…";

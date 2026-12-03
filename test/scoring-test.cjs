@@ -13,6 +13,13 @@ const extra = ["STOPWORDS", "partWordsOf"].map(n => { const i = src.indexOf(n.st
 vm.createContext(ctx);
 vm.runInContext(code + String.fromCharCode(10) + "this.confidenceOf = confidenceOf;", ctx);
 const T = [
+  // accessories for the part are not the part
+  ["Motion Pro Spark Plug Socket 5/8 in", "2019 Yamaha YZ250F spark plug", "2019 Yamaha YZ250F", 0, "low"],
+  ["YZ250F YZ450F Spark Plug Hole Gasket OEM 1SM-11194-00-00 Yamaha YZ 250F 450F (For: 2019 Yamaha YZ250F)", "2019 Yamaha YZ250F spark plug", "2019 Yamaha YZ250F", 0, "low"],
+  ["NGK Spark Plug 6884 for 2019-2020 Yamaha YZ250F", "2019 Yamaha YZ250F spark plug", "2019 Yamaha YZ250F", 0, "high"],
+  ["Maxima Air Filter Oil for Yamaha YZ250F 2019", "2019 Yamaha YZ250F air filter", "2019 Yamaha YZ250F", 0, "low"],
+  ["Front Left CV Axle with boot Polaris Sportsman 570 2014-2020", "2018 Polaris Sportsman 570 front CV axle", "2018 Polaris Sportsman 570", 0, "high"],
+  ["DID 520 chain and sprocket kit Kawasaki Ninja 400 2018-2023", "2020 Kawasaki Ninja 400 chain", "2020 Kawasaki Ninja 400", 0, "high"],
   // [listing, query, vehicle, rank, expected level]
   ["2007 BMW F 650 GS (LATE TYPE PLATES 650CC) SRK ARAMID FIBER SPORTBIKE RACING CLUTCH KIT", "2023 BMW R 1250 GS clutch plates", "2023 BMW R 1250 GS", 0, "low"],
   ["Clutch Kit for BMW R1200GS R1250GS 2013-2024 friction plates", "2023 BMW R 1250 GS clutch plates", "2023 BMW R 1250 GS", 0, "high"],
