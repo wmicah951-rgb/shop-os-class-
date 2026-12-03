@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031000">
+<meta name="app-version" content="202612031030">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -469,6 +469,8 @@ function persist(){
     for (const j of S.sandbox) if (!sandbox.some(x => x.ticket === j.ticket)) sandbox.push(j);
     S.sandbox = sandbox;
     const sessions = { ...(cur.sessions || {}), ...S.saved };
+    for (const k of S.dropped || []) delete sessions[k];   // a cleared chat must not come back from storage
+    S.dropped = [];
     for (const [k, s] of Object.entries(S.sessions)) if (s.token && k !== "job:_new") sessions[k] = { token: s.token, turns: s.turns, maxTurns: s.maxTurns, estimate: s.estimate, estimateArgs: s.estimateArgs, drafts: s.drafts };
     localStorage.setItem(STORE_KEY, JSON.stringify({ sandbox, flow: merged, sessions }));
     S.base = Object.fromEntries(Object.entries(merged).map(([t, f]) => [t, JSON.stringify(f)]));
@@ -739,7 +741,7 @@ function buildChat(s){
   });
   el.querySelector("[data-reset]").addEventListener("click", () => {
     if (s.busy) return;
-    delete S.sessions[s.key]; delete S.saved[s.key]; persist();
+    delete S.sessions[s.key]; delete S.saved[s.key]; (S.dropped ||= []).push(s.key); persist();
     render();
   });
   refreshChat(s, el);
@@ -784,7 +786,7 @@ async function post(s, payload){
     const data = await r.json().catch(() => ({}));
     th.remove();
     if (r.status === 400 && s.token){
-      s.token = null; s.turns = 0; s.pending = null; delete S.saved[s.key]; persist();
+      s.token = null; s.turns = 0; s.pending = null; delete S.saved[s.key]; (S.dropped ||= []).push(s.key); persist();
       addMsg(s, `<div class="notice">${icon("info")}<span>That earlier conversation expired, so I started a fresh one. Send your message again.</span></div>`, "agent");
       return data;
     }
@@ -2129,7 +2131,7 @@ async function loadDemo(){
 
   // ① fresh job for the live AI demo
   delete S.flow["WO-100488"]; getFlow("WO-100488").demoFresh = true;   // shows as a new estimate, not the database's status
-  for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; }
+  for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; (S.dropped ||= []).push("job:" + t); }
   Object.assign(S.flow, flows);
   S.demoLoadedAt = Date.now();
   persist();
