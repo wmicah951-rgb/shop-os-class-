@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031215">
+<meta name="app-version" content="202612031230">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -81,7 +81,7 @@ a.sub:hover{color:var(--primary)}
 .kpi .label{font-size:13px;color:var(--muted-fg);font-weight:500}
 .kpi .val{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
 .kpi .hint{font-size:12px;color:var(--muted-fg)}
-.two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)} .halves{grid-template-columns:repeat(2,minmax(0,1fr))}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
 .s-blue{background:var(--primary-soft);color:hsl(217 80% 40%)} .s-amber{background:var(--warn-soft);color:var(--warn)}
 .s-violet{background:var(--violet-soft);color:var(--violet)} .s-green{background:var(--ok-soft);color:var(--ok)}
@@ -313,7 +313,7 @@ table.t tbody tr:hover td{background:#eef4ff}
   .sidebar{transform:translateX(-100%)} body.nav-open .sidebar{transform:none}
   body.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(15,31,61,.4);z-index:35}
   .main{margin-left:0} .menu-btn{display:inline-flex}
-  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .two{grid-template-columns:1fr}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .two,.halves{grid-template-columns:1fr}
   .content{padding:16px} .topbar{padding:0 16px} .hide-sm{display:none}
   .facts,.inv-to{grid-template-columns:1fr} .inv-meta{text-align:left}
   .stepper{grid-template-columns:repeat(5,minmax(52px,1fr));overflow-x:auto}
@@ -2167,7 +2167,7 @@ function vDemo(){
         <div class="muted small" style="margin-top:10px">Tip: open the site on your phone too (it works at phone size) and keep this page open on the projector.</div>
       </div></div>
     </div>
-    <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Start from the beginning</h2><span class="sub">new tickets · open one and click “Diagnose and estimate this job”</span></div><div class="card-b grid two" style="gap:12px">
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Start from the beginning</h2><span class="sub">new tickets · open one and click “Diagnose and estimate this job”</span></div><div class="card-b grid halves" style="gap:12px">
       ${STARTERS.map((d, i) => { const j = findJob(d.t); return `<a class="demostep" href="#/jobs/${encodeURIComponent(d.t)}?tab=estimate"><span class="sec-n" style="background:#0891b2">${String.fromCharCode(65 + i)}</span><span style="flex:1;min-width:0"><b>${esc(d.title)}</b> <span class="muted small">· ${esc(d.t)}${j ? " · " + esc(j.vehicle) : ""}</span>${j ? ` <span class="badge ${statusClass(jobStatus(j))}">${esc(jobStatus(j))}</span>` : ""}<br><span class="small">${esc(d.say)}</span></span><span class="muted">→</span></a>`; }).join("")}
     </div></div>`;
 }
