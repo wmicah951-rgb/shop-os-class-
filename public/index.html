@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031500">
+<meta name="app-version" content="202612031530">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1851,7 +1851,8 @@ function pSms(t, f){
     else h += `<p class="muted small" style="margin:0">Leave the passcode empty to see a preview instead. Real texts only reach numbers verified on the shop's Twilio account.</p>`;
   }
   if (sm.error) h += `<div class="banner warn small">${icon("info")}<span>${esc(sm.error)}</span></div>`;
-  if (sm.preview) h += `${smsBubble(sm.preview)}<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted small">Answer as the customer:</span><button class="btn ok" data-act="sms-sim" data-d="YES">Reply YES</button><button class="btn danger" data-act="sms-sim" data-d="NO">Reply NO</button></div>`;
+  const pv = sm.preview || (sm.status === "pending" ? "" : smsPreviewText(t, f));   // always show the exact text before anyone answers
+  if (pv) h += `<div class="small" style="font-weight:600">The text your customer gets:</div>${smsBubble(pv)}<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted small">Answer as the customer:</span><button class="btn ok" data-act="sms-sim" data-d="YES">Reply YES</button><button class="btn danger" data-act="sms-sim" data-d="NO">Reply NO</button></div>`;
   return h + `</div>`;
 }
 function customerDecision(t, approve, reason, who){
