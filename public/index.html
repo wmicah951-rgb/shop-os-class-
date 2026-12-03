@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031230">
+<meta name="app-version" content="202612031300">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1544,16 +1544,24 @@ function verifyQueries(t){
 const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
 /** When an exact-fit web part fills in for an item, drop the generic shelf part for the same item (e.g. "K&N Air Filter Universal"
  *  for "air filter element") so it isn't counted twice. Parts whose shelf name names this bike's make are kept. */
-function replaceGenericShelf(t, f, g, best){
-  if (best.conf < 70) return null;
+/** The shelf part on this estimate for the same item as a web search, and whether it names this bike's make
+ *  ("OEM Oil Filter (Honda)" on a Honda is the bike's own part; "K&N Air Filter Universal" is generic). */
+function shelfTwin(t, f, g){
   const inv = (S.shop && S.shop.inventory) || [], job = findJob(t) || { vehicle: "" }, make = (words(job.vehicle).filter(w => !isYear(w))[0] || "");
   const want = new Set(partWordsOf(g.query, job.vehicle).filter(w => !STOPWORDS.has(w) && w.length > 2).map(w => w.replace(/s$/, "")));
-  const i = f.lines.parts.findIndex(p => { const it = inv.find(x => x.id === p.part_id); if (!it) return false;
+  for (let i = 0; i < f.lines.parts.length; i++){
+    const it = inv.find(x => x.id === f.lines.parts[i].part_id); if (!it) continue;
     const have = words(it.name).map(w => w.replace(/s$/, ""));
-    const overlap = [...want].filter(w => have.includes(w)).length;
-    return overlap >= Math.min(2, want.size) && !(make && have.includes(make) && !/universal|generic/i.test(it.name)); });
-  if (i < 0) return null;
-  const it = inv.find(x => x.id === f.lines.parts[i].part_id);
+    if ([...want].filter(w => have.includes(w)).length < Math.min(2, want.size)) continue;
+    return { i, it, ownMake: !!(make && have.includes(make) && !/universal|generic/i.test(it.name)) };
+  }
+  return null;
+}
+function replaceGenericShelf(t, f, g, best){
+  if (best.conf < 70) return null;
+  const tw = shelfTwin(t, f, g);
+  if (!tw || tw.ownMake) return null;
+  const i = tw.i, it = tw.it;
   f.lines.parts.splice(i, 1); (f.replacedShelf = f.replacedShelf || []).push(it.id);
   logEvent(t, "Parts Finder", `Replaced the generic shelf part ${it.name} with the exact-fit ${best.name} (${LEVEL_LABEL[best.level]} ${best.conf}%), so it isn't counted twice.`);
   return it;
@@ -1591,6 +1599,11 @@ function autoFill(t){
     const best = g.options[0];
     if (!best || best.conf < 45 || f.lines.custom.some(c => sameLinePart(t, c, g.query) || (best.url && c.url === best.url))) continue;
     const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
+    const twin = shelfTwin(t, f, g);
+    if (twin && twin.ownMake){   // the shop stocks this bike's own part: keep it; the web listing stays below as a price comparison
+      if (!(f.keptShelf || []).includes(g.query)){ (f.keptShelf = f.keptShelf || []).push(g.query); logEvent(t, "Parts Finder", `Kept the shop's ${twin.it.name} (made for this ${findJob(t) ? findJob(t).vehicle.split(" ").slice(1, 2).join("") : "bike"}); the online ${best.name} at ${money(best.price)} is shown for comparison only.`); }
+      continue;
+    }
     const shelfHit = replaceGenericShelf(t, f, g, best);
     f.lines.custom.push({ name: best.name, qty: lk ? lk.qty : 1, unit_price: best.price, url: best.url, store: best.store, query: g.query, conf: best.conf, level: best.level, reasons: best.reasons, suggested: true, pn: best.pn || "", pnStores: best.pnStores || 0, speed: best.speed || null });
     logEvent(t, "Parts Finder", `Suggested ${best.name} at ${money(best.price)} from ${best.store} for “${g.part}” (${LEVEL_LABEL[best.level]} ${best.conf}%: ${best.reasons.join(", ")}). Needs a fit check.`);
