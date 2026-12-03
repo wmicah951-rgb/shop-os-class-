@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031400">
+<meta name="app-version" content="202612031430">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1314,7 +1314,10 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const MAKES = new Set(["honda", "yamaha", "kawasaki", "suzuki", "ktm", "husqvarna", "harley", "ducati", "bmw", "triumph", "polaris", "can", "canam", "arctic", "beta", "gasgas", "sherco", "aprilia", "guzzi", "indian", "victory", "enfield", "zero", "segway", "cfmoto", "kymco", "piaggio", "vespa", "buell", "husaberg", "tm"]);
 const modelName = m => m.length <= 3 || /\d/.test(m) ? m.toUpperCase() : cap(m);
 const FAMILY_WORDS = new Set(["twin", "cam", "evo", "evolution", "milwaukee", "eight", "m8", "big", "softail", "dyna", "touring", "sportster", "universal", "oem", "genuine", "factory", "stock", "replacement", "motorcycle", "motorcycles", "street", "dirt", "bike", "bikes", "atv", "utv", "for", "fits", "and", "models", "model"]);
-function confidenceOf(name, query, vehicle, rank){
+// chain sizes (pitch): a 415 or 525 sprocket/chain doesn't fit a bike that runs a 520 chain
+const PITCHES = ["415", "420", "428", "520", "525", "530", "532"];
+const pitchesIn = s => [...new Set(words(s).filter(w => PITCHES.includes(w)))];
+function confidenceOf(name, query, vehicle, rank, pitch){
   const key = partWordsOf(query, vehicle).filter(w => !STOPWORDS.has(w));
   const have = new Set(words(name).flatMap(w => [w, w.replace(/s$/, "")]));
   const hits = key.filter(w => have.has(w) || have.has(w.replace(/s$/, ""))).length;
@@ -1386,6 +1389,12 @@ function confidenceOf(name, query, vehicle, rank){
   const acc = ki >= 0 ? (lw[ki + 1] === "hole" ? lw[ki + 2] : lw[ki + 1]) || "" : "";
   const kitOk = acc === "kit" && /chain|sprocket|brake|piston|gasket|clutch|carb|rebuild|seal/i.test(query);
   if (ACC.has(acc) && !key.includes(acc) && !kitOk){ c = Math.min(c, 30); reasons.push(`is a ${lastKey} ${acc}, not the ${lastKey} itself`); }
+  // a chain-and-sprocket kit is not "the chain" or "a sprocket" (it would double up the other parts)
+  const qw = words(query), sprk = x => x.startsWith("sprock");
+  if (lw.includes("chain") && lw.some(sprk) && !(qw.includes("chain") && qw.some(sprk)) && !qw.includes("kit")){ c = Math.min(c, 40); reasons.push("is a chain and sprocket kit, not just this part"); }
+  // the listing is for a different chain size than this bike's
+  const want = pitchesIn(query)[0] || pitch || "";
+  if (want && (qw.includes("chain") || qw.some(sprk))){ const lp = pitchesIn(name); if (lp.length && !lp.includes(want)){ c = Math.min(c, 25); reasons.push(`made for a ${lp.join("/")} chain, this bike uses ${want}`); } }
   c = Math.max(1, Math.min(99, c));
   return { conf: c, level: c >= 70 ? "high" : c >= 45 ? "medium" : "low", reasons };
 }
@@ -1483,7 +1492,7 @@ const pnChip = o => o.pn ? `<span class="badge ${o.pnStores >= 2 ? "s-green" : "
 function partGroups(t){
   const w = S.web[t], job = findJob(t) || { vehicle: "" };
   if (!w || !w.results) return [];
-  const verify = w.verify || {}, origin = q => verify[q] || q;
+  const verify = w.verify || {}, origin = q => verify[q] || q, pitch = jobPitch(t);
   return [...new Set(w.results.map(r => origin(r.query)))].map(q => {
     const options = [], local = [];
     const rs = w.results.filter(r => origin(r.query) === q);
@@ -1494,7 +1503,7 @@ function partGroups(t){
       if (sp && sp.pickup && !sp.where && r.storeLine) sp = { ...sp, where: r.storeLine.slice(0, 50) };
       const base = { ...it, name, store: r.store, rank, pns, speed: withTrip(sp), local: r.query !== q || r.group === "local" };
       if (base.local && r.query !== q){ local.push(base); return; }   // found by part number: judged below
-      const m = confidenceOf(name, q, job.vehicle, rank);
+      const m = confidenceOf(name, q, job.vehicle, rank, pitch);
       if (m.conf > 0 && !options.some(o => o.url === it.url && o.price === it.price)) options.push({ ...base, ...m });
     }));
     // a price far below the others for the same part is a misread (shipping, a bid, an accessory): drop it
@@ -1552,9 +1561,15 @@ const unconfirmed = f => (f.lines.custom || []).filter(c => c.suggested).length;
  *  for "air filter element") so it isn't counted twice. Parts whose shelf name names this bike's make are kept. */
 /** The shelf part on this estimate for the same item as a web search, and whether it names this bike's make
  *  ("OEM Oil Filter (Honda)" on a Honda is the bike's own part; "K&N Air Filter Universal" is generic). */
+/** The chain size this job's searches name (e.g. "drive chain 520"), if they agree on one. */
+function jobPitch(t){
+  const w = S.web[t] || {}, f = S.flow[t] || {};
+  const found = pitchesIn([...(w.results || []).map(r => r.query), ...((f.lookups || {}).parts || []).map(p => p.search + " " + p.name)].join(" "));
+  return found.length === 1 ? found[0] : "";
+}
 function shelfTwin(t, f, g){
   const inv = (S.shop && S.shop.inventory) || [], job = findJob(t) || { vehicle: "" }, make = (words(job.vehicle).filter(w => !isYear(w))[0] || "");
-  const want = new Set(partWordsOf(g.query, job.vehicle).filter(w => !STOPWORDS.has(w) && w.length > 2).map(w => w.replace(/s$/, "")));
+  const want = new Set(partWordsOf(g.query, job.vehicle).filter(w => !STOPWORDS.has(w) && w.length > 2 && !PART_SPEC.test(w)).map(w => w.replace(/s$/, "")));
   for (let i = 0; i < f.lines.parts.length; i++){
     const it = inv.find(x => x.id === f.lines.parts[i].part_id); if (!it) continue;
     const have = words(it.name).map(w => w.replace(/s$/, ""));
@@ -1564,9 +1579,11 @@ function shelfTwin(t, f, g){
   return null;
 }
 function replaceGenericShelf(t, f, g, best){
-  if (best.conf < 70) return null;
   const tw = shelfTwin(t, f, g);
-  if (!tw || tw.ownMake) return null;
+  if (!tw) return null;
+  // a shelf chain/sprocket for a different chain size never fits: swap it for any decent match
+  const p = jobPitch(t), lp = pitchesIn(tw.it.name), wrongSize = !!p && lp.length > 0 && !lp.includes(p);
+  if (wrongSize ? best.conf < 45 : (best.conf < 70 || tw.ownMake)) return null;
   const i = tw.i, it = tw.it;
   f.lines.parts.splice(i, 1); (f.replacedShelf = f.replacedShelf || []).push(it.id);
   logEvent(t, "Parts Finder", `Replaced the generic shelf part ${it.name} with the exact-fit ${best.name} (${LEVEL_LABEL[best.level]} ${best.conf}%), so it isn't counted twice.`);
@@ -1617,8 +1634,9 @@ function autoFill(t){
     }
     const lk = f.lookups && f.lookups.parts.find(p => p.search === g.query);
     const twin = shelfTwin(t, f, g);
-    if (twin && !twin.ownMake && best.conf < 70) continue;   // not sure enough to replace the shop's part: don't count the part twice
-    if (twin && twin.ownMake){   // the shop stocks this bike's own part: keep it; the web listing stays below as a price comparison
+    const twinWrongSize = twin && !!jobPitch(t) && pitchesIn(twin.it.name).length > 0 && !pitchesIn(twin.it.name).includes(jobPitch(t));
+    if (twin && !twin.ownMake && best.conf < 70 && !twinWrongSize) continue;   // not sure enough to replace the shop's part: don't count the part twice
+    if (twin && twin.ownMake && !twinWrongSize){   // the shop stocks this bike's own part: keep it; the web listing stays below as a price comparison
       if (!(f.keptShelf || []).includes(g.query)){ (f.keptShelf = f.keptShelf || []).push(g.query); logEvent(t, "Parts Finder", `Kept the shop's ${twin.it.name} (made for this ${findJob(t) ? findJob(t).vehicle.split(" ").slice(1, 2).join("") : "bike"}); the online ${best.name} at ${money(best.price)} is shown for comparison only.`); }
       continue;
     }
