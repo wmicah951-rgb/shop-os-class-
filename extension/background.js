@@ -54,15 +54,38 @@ async function closeTab(id) {
 const STORE_HOSTS = ["revzilla.com", "rockymountainatvmc.com", "ebay.com", "partzilla.com", "motosport.com", "cyclegear.com", "denniskirk.com", "amazon.com", "autozone.com", "oreillyauto.com", "walmart.com", "advanceautoparts.com"];
 const isStorePage = u => { if (!u || u === "about:blank") return true; try { const h = new URL(u).hostname; return STORE_HOSTS.some(s => h === s || h.endsWith("." + s)); } catch { return false; } };
 async function sweepTabs(windowId) {
-  const { ownTabs = {}, cartTab } = await chrome.storage.session.get(["ownTabs", "cartTab"]);
-  for (const id of Object.keys(ownTabs).map(Number)) if (!liveTabs.has(id) && id !== cartTab) await closeTab(id);
+  const { ownTabs = {}, cartTab, fitTabs = {} } = await chrome.storage.session.get(["ownTabs", "cartTab", "fitTabs"]);
+  const keep = new Set(Object.values(fitTabs).flat());   // part pages opened for a fit check stay open for the person
+  for (const id of Object.keys(ownTabs).map(Number)) if (!liveTabs.has(id) && id !== cartTab && !keep.has(id)) await closeTab(id);
   if (windowId == null) return;
   // store tabs in a job's tab group ("WO-123 · …") that nothing is using: left by an older version or a stopped search.
   // The tab you're looking at and pages on other sites are never closed.
   const groups = (await chrome.tabGroups.query({ windowId }).catch(() => [])).filter(g => /^WO-\d+ · /.test(g.title || ""));
   for (const g of groups) for (const t of await chrome.tabs.query({ groupId: g.id }).catch(() => []))
-    if (!liveTabs.has(t.id) && t.id !== cartTab && !t.active && isStorePage(t.pendingUrl || t.url)) await chrome.tabs.remove(t.id).catch(() => {});
+    if (!liveTabs.has(t.id) && t.id !== cartTab && !keep.has(t.id) && !t.active && isStorePage(t.pendingUrl || t.url)) await chrome.tabs.remove(t.id).catch(() => {});
 }
+
+// ---------- "Check parts fit": open each suggested part's store page in the job's tab group, waiting for the person ----------
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg && msg.type === "OPEN" && sender.tab) openForFit(msg, sender.tab).catch(err => {
+    chrome.tabs.sendMessage(sender.tab.id, { type: "SHOPOS_OPENED", requestId: msg.requestId, ticket: msg.ticket, opened: 0, error: String(err && err.message || err) }).catch(() => {});
+  });
+});
+async function openForFit({ ticket, vehicle, urls, requestId }, appTab) {
+  const list = [...new Set((urls || []).filter(u => { try { return new URL(u).protocol === "https:"; } catch { return false; } }))].slice(0, 8);
+  const { fitTabs = {} } = await chrome.storage.session.get("fitTabs");
+  for (const id of fitTabs[ticket] || []) await chrome.tabs.remove(id).catch(() => {});   // the last check's pages: replace them
+  const ids = [];
+  for (const url of list) { const tab = await chrome.tabs.create({ url, windowId: appTab.windowId, active: false, index: appTab.index + 1 + ids.length }); ids.push(tab.id); }
+  fitTabs[ticket] = ids; await chrome.storage.session.set({ fitTabs });
+  if (ids.length) await groupForJob(ticket, vehicle, appTab.windowId, ids).catch(() => {});
+  chrome.tabs.sendMessage(appTab.id, { type: "SHOPOS_OPENED", requestId, ticket, opened: ids.length }).catch(() => {});
+}
+chrome.tabs.onRemoved.addListener(async id => {   // forget fit-check tabs the person closes
+  const { fitTabs } = await chrome.storage.session.get("fitTabs"); if (!fitTabs) return;
+  let changed = false; for (const k of Object.keys(fitTabs)) { const n = fitTabs[k].filter(x => x !== id); if (n.length !== fitTabs[k].length) { fitTabs[k] = n; changed = true; } }
+  if (changed) await chrome.storage.session.set({ fitTabs });
+});
 sweepTabs().catch(() => {}); // a fresh worker has no running searches: close anything a stopped one left open
 
 chrome.runtime.onMessage.addListener((msg, sender) => {

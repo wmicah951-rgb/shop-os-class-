@@ -12,6 +12,11 @@ window.addEventListener("message", e => {
     chrome.runtime.sendMessage({ type: "SKIP", requestId: String(e.data.requestId || ""), queries: Array.isArray(e.data.queries) ? e.data.queries.slice(0, 4).map(String) : [] });
     return;
   }
+  if (e.source === window && e.data && e.data.type === "SHOPOS_OPEN") {
+    const { ticket, vehicle, urls, requestId } = e.data;
+    chrome.runtime.sendMessage({ type: "OPEN", ticket: String(ticket || ""), vehicle: String(vehicle || ""), urls: Array.isArray(urls) ? urls.slice(0, 8).map(String) : [], requestId: String(requestId || "") });
+    return;
+  }
   if (e.source === window && e.data && e.data.type === "SHOPOS_CART_FILL") {
     const { ticket, vehicle, store, items, requestId } = e.data;
     chrome.runtime.sendMessage({ type: "CART", ticket, vehicle, store, items, requestId });
