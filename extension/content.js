@@ -29,5 +29,5 @@ window.addEventListener("message", e => {
 });
 
 chrome.runtime.onMessage.addListener(msg => {
-  if (msg && (msg.type === "SHOPOS_RESULTS" || msg.type === "SHOPOS_PROGRESS" || msg.type === "SHOPOS_PRODUCT" || msg.type === "SHOPOS_CART" || msg.type === "SHOPOS_PARTIAL")) window.postMessage(msg, location.origin);
+  if (msg && (msg.type === "SHOPOS_RESULTS" || msg.type === "SHOPOS_PROGRESS" || msg.type === "SHOPOS_PRODUCT" || msg.type === "SHOPOS_CART" || msg.type === "SHOPOS_PARTIAL" || msg.type === "SHOPOS_OPENED")) window.postMessage(msg, location.origin);
 });

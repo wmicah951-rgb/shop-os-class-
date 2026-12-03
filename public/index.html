@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031530">
+<meta name="app-version" content="202612031545">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1992,6 +1992,8 @@ function checkFit(t){
   if (extReady() && extAtLeast("1.7.0")){
     S.web[t] = { ...(S.web[t] || {}), status: `Opening ${urls.length} store page${urls.length > 1 ? "s" : ""} in the ${t} tab group…` };
     window.postMessage({ type: "SHOPOS_OPEN", ticket: t, vehicle: job.vehicle, urls, requestId: "fit-" + Date.now() }, location.origin);
+    // extension 1.7.0 opens the pages but doesn't pass its reply back: don't leave "Opening…" on screen
+    setTimeout(() => { const w = S.web[t] || {}; if (/^Opening [0-9]+ store page/.test(w.status || "")){ S.web[t] = { ...w, status: `Opened ${urls.length} store page${urls.length > 1 ? "s" : ""} in the ${t} tab group, next to this tab. Check each part fits, then click ✓ Fits.` }; refreshTicket(); } }, 2500);
   } else {
     let opened = 0; for (const u of urls){ const wnd = window.open(u, "_blank", "noopener"); if (wnd !== null || opened === 0) opened++; }
     S.web[t] = { ...(S.web[t] || {}), status: `Opened the store page${urls.length > 1 ? "s" : ""} in new tabs. Check each part fits this ${job.vehicle}, then click ✓ Fits.${extReady() ? " (Reload the Parts Finder extension to version 1.7.0 to open them in the job's tab group.)" : " If your browser blocked some, use the store page links next to each part."}` };
