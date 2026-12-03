@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shop-OS Agent Demo</title>
-<meta name="app-version" content="202612031030">
+<meta name="app-version" content="202612031045">
 <meta name="description" content="Try the Shop-OS repair-shop app and its AI estimate agent end to end: open a work order, talk the problem through with the agent, send the estimate for customer approval, then invoice and record payment. Sandbox only.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2131,6 +2131,7 @@ async function loadDemo(){
 
   // ① fresh job for the live AI demo
   delete S.flow["WO-100488"]; getFlow("WO-100488").demoFresh = true;   // shows as a new estimate, not the database's status
+  lsSet("shopos-ai-fill", "");   // the script says the agent's price fills section ① by itself
   for (const t of [...Object.keys(flows), "WO-100488"]){ delete S.sessions["job:" + t]; delete S.saved["job:" + t]; delete S.web[t]; (S.dropped ||= []).push("job:" + t); }
   Object.assign(S.flow, flows);
   S.demoLoadedAt = Date.now();
